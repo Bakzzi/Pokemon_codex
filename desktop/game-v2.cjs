@@ -159,7 +159,25 @@ class Game {
   challengeLevelsKnown(id,completed=false){return discovery.known(this,id,completed);}
   registeredThisSeason(id){return !!this.data.caught[id]&&(!this.data.season.resetAt||!!this.data.seasonCaught[id]);}
   canReserveCapture(id){const p=species.get(id);return !!p&&!!this.data.caught[id]&&p.generation<=this.maxGeneration()&&(id===143||wildEligible(p,this.maxGeneration(),100));}
-  captureRequested(id){return !this.registeredThisSeason(id)||(this.data.captureReservations?.[id]?.remaining||0)>0;}
+  captureRequested(id,b){
+    return !this.registeredThisSeason(id)||(this.data.captureReservations?.[id]?.remaining||0)>0||
+      b?.foe?.id===id&&this.captureReplacementTarget(b)!==null;
+  }
+  isOrdinaryWild(b){return b?.kind==='wild'&&!b.storyId&&!b.johtoId&&!b.freeChallenge&&!b.allowDuplicateCapture;}
+  canReplaceWithCatch(p,foe){
+    return !!p&&p.id===foe.id&&p.level<foe.level&&!p.shiny&&!this.isBoarded(p.uid)&&
+      p.uid!==this.data.trainingDevice.learnerUid&&
+      !this.data.pendingActions.some(a=>a.kind==='daycare-start'&&a.parents.includes(p.uid)||
+        (a.kind==='evolve'||a.kind==='device-learner')&&a.uid===p.uid);
+  }
+  captureReplacementTarget(b){
+    if(!this.isOrdinaryWild(b)||this.data.captureReservations?.[b.foe.id]?.remaining)return null;
+    let weakest=null;
+    for(const p of Object.values(this.data.owned)){
+      if(this.canReplaceWithCatch(p,b.foe)&&(!weakest||p.level<weakest.level||p.level===weakest.level&&p.xp<weakest.xp))weakest=p;
+    }
+    return weakest?.uid??null;
+  }
   reserveCapture(id,count,now=Date.now()){
     if(!Number.isSafeInteger(id)||count!==0&&count!==1)return false;
     this.data.captureReservations ||= {};
@@ -718,7 +736,7 @@ class Game {
     const b=this.data.battle;b.foe.hp=Math.max(0,b.foe.hp-amount);
   }
   captureOpportunity(b=this.data.battle){
-    if(!b||b.kind!=='wild'||b.foe.hp<=0||!this.captureRequested(b.foe.id))return null;
+    if(!b||b.kind!=='wild'||b.foe.hp<=0||!this.captureRequested(b.foe.id,b))return null;
     if(!b.captureStarted&&b.foe.hp/b.foe.maxHp>.5)return null;
     const used=b.captureAttempts||0,limit=['rare','legendary','mythical'].includes(rarity(species.get(b.foe.id)))?10:5;
     return used<limit?{used,limit}:null;
@@ -738,6 +756,8 @@ class Game {
     if(outcome.caught){
       // Persist the rolled result, but keep HP, ownership and rewards unchanged until playback ends.
       this.deferBattle('capture-result',finishedAt);this.data.pendingBattle.serial=this.data.captureAnimation.serial;
+      const replacementUid=this.captureReplacementTarget(b);
+      if(replacementUid!==null)this.data.pendingBattle.replacementUid=replacementUid;
     }else{
       this.holdUntil(finishedAt);
     }
@@ -745,14 +765,28 @@ class Game {
   }
   finishCapture(pending,now){
     const b=this.data.battle,c=this.data.captureAnimation;
-    if(!b||b.kind!=='wild'||!c?.caught||c.serial!==pending.serial||c.id!==b.foe.id||c.attempt!==b.captureAttempts||this.registeredThisSeason(b.foe.id)&&c.reservationRevision===undefined&&!b.allowDuplicateCapture)return false;
+    if(!b||b.kind!=='wild'||!c?.caught||c.serial!==pending.serial||c.id!==b.foe.id||c.attempt!==b.captureAttempts)return false;
+    const replacementUid=pending.replacementUid;
+    const replacement=this.isOrdinaryWild(b)&&c.reservationRevision===undefined&&Number.isSafeInteger(replacementUid)&&replacementUid>0;
+    if(this.registeredThisSeason(b.foe.id)&&c.reservationRevision===undefined&&!b.allowDuplicateCapture&&!replacement)return false;
     const uid=this.addPokemon(b.foe.id,b.foe.level,'catch',now),p=this.data.owned[uid];
     const reservation=this.data.captureReservations?.[b.foe.id];
     if(reservation&&reservation.revision===c.reservationRevision){if(--reservation.remaining===0)delete this.data.captureReservations[b.foe.id];}
     p.ability=b.foe.ability||p.ability;p.abilitySlot=Math.max(0,species.get(p.id).abilities.indexOf(p.ability));p.gender=b.foe.gender||p.gender;
     if(b.foe.shiny)p.shiny=true;
     this.log(`${species.get(b.foe.id).name} Lv.${b.foe.level} 포획! (${b.captureAttempts}번째 몬스터볼)`,'catch',b.foe.id,now);
-    this.defeatOpponent(now,true);return true;
+    this.defeatOpponent(now,true);
+    // Award battle experience to the partner that fought before changing slots.
+    const old=this.data.owned[replacementUid];
+    if(replacement&&replacementUid!==uid&&this.canReplaceWithCatch(old,b.foe)){
+      this.data.slots=this.data.slots.map(member=>member===replacementUid?uid:member);
+      if(this.data.activeId===replacementUid)this.data.activeId=uid;
+      for(const action of this.data.pendingActions)if(action.uid===replacementUid&&['select','slot'].includes(action.kind))action.uid=uid;
+      if(this.daycareSelection?.includes(replacementUid))this.daycareSelection=this.daycareSelection.filter(member=>member!==replacementUid);
+      delete this.data.owned[replacementUid];
+      this.log(`${species.get(p.id).name} Lv.${p.level} 합류 · Lv.${old.level} 동료를 자연으로 돌려보냈어요.`,'release',p.id,now);
+    }
+    return true;
   }
   tick(now=Date.now()){
     if(now<this.nextTick||now<this.data.switchUntil)return false;let b=this.data.battle;

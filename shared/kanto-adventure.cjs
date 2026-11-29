@@ -40,7 +40,7 @@ function withKanto(Base){return class KantoAdventure extends Base{
  resetSeason(now){super.resetSeason(now);init(this,{},now);}
  awardStarterGift(badge,now){return K.modern(this)?false:super.awardStarterGift(badge,now);}
  canReceiveFlute(){return super.canReceiveFlute();}
- captureRequested(id){return (!K.modern(this)||this.data.kantoStory.dexAt)&&!K.fossilBlocked(this,id)&&super.captureRequested(id);}
+ captureRequested(id,b){return (!K.modern(this)||this.data.kantoStory.dexAt)&&!K.fossilBlocked(this,id)&&super.captureRequested(id,b);}
  canReserveCapture(id){return !K.fossilBlocked(this,id)&&(!K.modern(this)||!fossilIds.includes(id))&&super.canReserveCapture(id);}
  canAcquireSpecies(id){return !K.fossilBlocked(this,id);}
  wildOptions(place){const o=super.wildOptions(place);return K.modern(this)?{...o,excluded:[...new Set([...(o.excluded||[]),...fossilIds])]}:o;}

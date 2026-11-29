@@ -14,6 +14,6 @@ function record(data,entry){
 }
 function summary(data){
   const a=data.adventure;
-  return {since:a.startedAt,counts:{...a.totals},highlights:data.journal.filter(e=>['catch','level','evolution','egg','hatch','badge','champion','unlock','story','device'].includes(e.kind)).slice(-20).reverse()};
+  return {since:a.startedAt,counts:{...a.totals},highlights:data.journal.filter(e=>['catch','release','level','evolution','egg','hatch','badge','champion','unlock','story','device'].includes(e.kind)).slice(-20).reverse()};
 }
 module.exports={init,increment,record,summary};

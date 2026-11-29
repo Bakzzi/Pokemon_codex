@@ -61,6 +61,89 @@ test('caught wild Pokemon are attacked unless another capture has been reserved'
     advance(g);assert.equal(g.data.animation.kind,reserved?'capture':'attack');assert.equal(b.captureAttempts,reserved?1:0);
   }
 });
+for(const [platform,Type] of [['PC',Desktop],['Android',Mobile]]){
+  test(platform+' replaces exactly one lower-level owned partner only after a successful ball survives reload',()=>{
+    const {g,b,uid}=fixture(Type,{foe:19}),weak=g.addPokemon(19,12,'fixture',now);
+    const stronger=g.addPokemon(19,24,'fixture',now),registered=g.data.caught[19];
+    g.data.slots[2]=weak;g.data.slots[3]=stronger;
+    g.data.activeId=weak;b.party[weak]=g.memberCombatant(g.data.owned[weak]);battle.invalidate(b);
+    g.random=()=>0;
+    advance(g);
+    assert.ok(g.data.captureAnimation.caught);
+    assert.equal(g.data.pendingBattle.replacementUid,weak);
+    assert.equal(g.data.slots[2],weak);
+    assert.ok(g.data.owned[weak]);
+    const saved=new Type(g.data,now+100,{random:()=>.999999});
+    assert.ok(saved.data.owned[weak]);
+    assert.equal(saved.tick(saved.data.switchUntil-1),false);
+    const settledAt=advance(saved),next=saved.data.slots[2];
+    assert.notEqual(next,weak);assert.equal(saved.data.owned[weak],undefined);
+    assert.equal(saved.data.activeId,next);assert.equal(saved.data.owned[next].level,50);
+    assert.equal(saved.data.slots[0],uid);assert.equal(saved.data.slots[3],stronger);
+    assert.equal(saved.data.caught[19],registered);
+    assert.deepEqual(Object.values(saved.data.owned).filter(p=>p.id===19).map(p=>p.level).sort((a,b)=>a-b),[24,50]);
+    assert.equal(saved.data.journal.filter(entry=>entry.kind==='release').length,1);
+    assert.ok(saved.panelState(settledAt).summary.highlights.some(entry=>entry.kind==='release'));
+    const repeat=new Type(saved.data,settledAt+1,{random:()=>.999999});
+    assert.equal(repeat.data.slots[2],next);assert.ok(!repeat.data.owned[weak]);
+    assert.equal(repeat.data.journal.filter(entry=>entry.kind==='release').length,1);
+  });
+}
+test('higher-level recapture uses the wild threshold, and failed or equal-level encounters cannot retire a partner',()=>{
+  for(const [level,hp,launches] of [[12,.5,true],[12,.7,false],[50,.5,false],[52,.5,false]]){
+    const {g,b}=fixture(Game,{foe:19,hp}),old=g.addPokemon(19,level,'fixture',now);
+    g.data.slots[1]=old;
+    assert.equal(g.capture(now),false);
+    assert.equal(b.captureAttempts,launches?1:0);
+    assert.equal(g.data.slots[1],old);assert.ok(g.data.owned[old]);
+    assert.equal(g.data.pendingBattle,null);
+  }
+});
+test('protected individuals and scripted or explicitly reserved catches are never auto-released',()=>{
+  for(const protect of ['shiny','boarded','device','queued-daycare','queued-device','queued-evolution','story','reservation','missing']){
+    const {g,b}=fixture(Game,{foe:19}),old=g.addPokemon(19,12,'fixture',now);
+    if(protect==='shiny')g.data.owned[old].shiny=true;
+    if(protect==='boarded')g.data.daycare={parents:[old,25]};
+    if(protect==='device')g.data.trainingDevice.learnerUid=old;
+    if(protect==='queued-daycare')g.data.pendingActions.push({kind:'daycare-start',parents:[old,25]});
+    if(protect==='queued-device')g.data.pendingActions.push({kind:'device-learner',uid:old});
+    if(protect==='queued-evolution')g.data.pendingActions.push({kind:'evolve',uid:old});
+    if(protect==='story')b.storyId='scripted';
+    if(protect==='reservation')assert.ok(g.reserveCapture(19,1,now));
+    if(protect==='missing')delete g.data.owned[old];
+    g.random=()=>0;
+    assert.equal(g.capture(now),protect==='reservation',protect);
+    if(protect==='reservation'){
+      assert.equal(g.data.pendingBattle.replacementUid,undefined);
+      advance(g);assert.ok(!g.data.captureReservations[19]);
+      assert.equal(Object.values(g.data.owned).filter(p=>p.id===19).length,2);
+    }
+    if(protect!=='missing')assert.ok(g.data.owned[old]);
+    assert.ok(!g.data.journal.some(e=>e.kind==='release'));
+  }
+});
+test('a recapture upgrade above half HP uses capture preparation and then keeps its queued slot assignment',()=>{
+  const {g,b,uid}=fixture(Game,{hp:1,foe:74,foeMoves:[150],heroMoves:[56,33]});
+  const old=g.addPokemon(74,12,'fixture',now);g.random=()=>0;
+  assert.ok(g.requestAction('slot',{slot:1,id:old},now));
+  advance(g);assert.equal(b.party[uid].pp[33],34);assert.equal(b.party[uid].pp[56],5);
+  for(let i=0;!g.data.captureAnimation?.caught;i++){assert.ok(i<80);advance(g);}
+  advance(g);
+  const newest=Object.values(g.data.owned).find(p=>p.id===74);
+  assert.equal(newest.level,50);assert.equal(g.data.owned[old],undefined);
+  assert.equal(g.data.pendingActions.find(a=>a.kind==='slot').uid,newest.uid);
+  advance(g);assert.equal(g.data.slots[1],newest.uid);
+});
+test('a queued care assignment made after a successful throw preserves that partner and the new catch',()=>{
+  const {g}=fixture(Game,{foe:19}),old=g.addPokemon(19,12,'fixture',now);
+  g.data.trainingDevice.obtainedAt=now;g.random=()=>0;
+  assert.ok(g.capture(now));
+  assert.ok(g.requestAction('device-learner',old,now));
+  advance(g);
+  assert.ok(g.data.owned[old]);
+  assert.equal(Object.values(g.data.owned).filter(p=>p.id===19).length,2);
+  assert.ok(!g.data.journal.some(e=>e.kind==='release'));
+});
 test('an old pending free throw is acknowledged without rolling or consuming a quota',()=>{
   const {g,b}=fixture();g.data.pendingBattle={kind:'capture',at:now};advance(g);
   assert.equal(b.captureAttempts,0);assert.equal(g.data.captureAnimation||null,null);assert.equal(g.data.pendingBattle,null);

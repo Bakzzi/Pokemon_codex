@@ -5,6 +5,8 @@ const now=Date.parse('2026-10-16T00:00:00Z');
 function fixture(hero=25,foe=143,known=[33],foeMoves=[33]){
   const g=new Game({},now,{random:()=>.73}),uid=g.addPokemon(hero,50,'fixture',now),other=g.addPokemon(149,50,'fixture',now);
   g.data.activeId=uid;g.data.slots=[uid,other,null,null,null,null];g.data.owned[uid].moves=known;g.data.owned[other].moves=[33];g.data.workTokens=100000;g.data.caught[foe]=now;
+  // Model a repeat encounter without an unused, lower-level starter eligible for replacement.
+  if(!g.data.slots.includes(foe))delete g.data.owned[foe];
   const b=g.data.battle={kind:'wild',party:Object.fromEntries([uid,other].map(id=>[id,g.memberCombatant(g.data.owned[id])])),foe:battle.combatant(foe,50,foeMoves),turn:0,captureAttempts:0};
   return {g,b,uid,other,sim:battle.engine(g,b)};
 }

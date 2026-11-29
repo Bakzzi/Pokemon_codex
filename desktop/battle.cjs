@@ -337,7 +337,7 @@ function step(game,b){
       const item=consumables.choose(game,b,sim);
       const capture=!b.pendingSwitch&&!!sim.p1.activeRequest?.active&&!sim.p1.active[0].getLockedMove()&&!!game.captureOpportunity(b);
       const eligible=game.availablePartners().map(uid=>'u'+uid);
-      const prepareCapture=b.kind==='wild'&&!b.captureStarted&&!b.captureAttempts&&b.foe.hp>0&&game.captureRequested(b.foe.id);
+      const prepareCapture=b.kind==='wild'&&!b.captureStarted&&!b.captureAttempts&&b.foe.hp>0&&game.captureRequested(b.foe.id,b);
       const choices=sim.sides.map(s=>s.n===0&&(item||capture)?'default':choose(sim,s,s.n===0?b.pendingSwitch:null,s.n===0&&b.kind==='trainer'&&!b.manualMatchup&&!b.pendingSwitch&&sim.turn-(b.aiLastSwitch??-10)>=3,s.n===0?eligible:null,s.n===0&&prepareCapture));
       for(let i=0;i<choices.length;i++)if(choices[i]&&!sim.sides[i].choose(choices[i]))sim.sides[i].autoChoose();
       // The pinned simulator models held items, not a trainer's Bag. Reserve

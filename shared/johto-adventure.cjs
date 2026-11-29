@@ -162,7 +162,7 @@ function withJohto(Base){return class JohtoAdventure extends Base{
  offerMansion(now){return J.active(this)?false:super.offerMansion(now);}
  offerDevice(now){return J.active(this)?false:super.offerDevice(now);}
  canReserveCapture(id){return J.active(this)?Engine.prototype.canReserveCapture.call(this,id):super.canReserveCapture(id);}
- captureRequested(id){return this.data.battle?.allowDuplicateCapture&&this.data.battle.foe?.id===id||super.captureRequested(id);}
+ captureRequested(id,b){return this.data.battle?.allowDuplicateCapture&&this.data.battle.foe?.id===id||super.captureRequested(id,b);}
  encounterBonus(){
   if(!J.active(this))return super.encounterBonus();if(!this.data.johto?.champion)return null;
   const selected=this.data.slots.map(uid=>this.data.owned[uid]).filter(Boolean),minimumLevel=selected.length?Math.min(...selected.map(p=>p.level)):0;
