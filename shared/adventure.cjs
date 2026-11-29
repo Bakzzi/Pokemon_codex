@@ -83,7 +83,12 @@ class Adventure extends Engine{
     if(rivals.has(b?.storyId)&&!b.rivalResolution)this.rivalProgress(b.storyId).state='active';
   }
   rivalProgress(id){return this.data.mobileStory?.rivals?.[id];}
-  wildOptions(){return {...super.wildOptions(),excluded:wildExclusions,...(world.active(this)?{...world.options(this),location:world.current(this).id}:{})};}
+  wildOptions(place){
+    const previous={...super.wildOptions(),excluded:wildExclusions};
+    if(!world.active(this))return previous;
+    place??=world.current(this);
+    return {...previous,...world.options(this,place),location:place.id};
+  }
   travelName(id){return world.byId.get(id)?.name;}
   travelStatus(id,point){return world.status(this,id,point);}
   travelTo(id,now,point){return world.travel(this,id,now,point);}

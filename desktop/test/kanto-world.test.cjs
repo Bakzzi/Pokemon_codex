@@ -48,6 +48,14 @@ test('dex uses exact current habitat probabilities and tells the player to chang
  const g=late();g.data.kantoWorld.location='route-1';const panel=g.panelState(now),hint=id=>panel.collection.find(p=>p.id===id).acquisition.routes.find(r=>r.kind==='wild');
  assert.equal(hint(16).chance,wildDistribution(1,100,g.wildOptions()).pokemon.find(p=>p.id===16).chance);assert.equal(hint(144).chance,0);assert.match(hint(144).text,/쌍둥이섬/);assert.ok(!panel.collection.find(p=>p.id===65).acquisition.routes.some(r=>r.kind==='wild'));
 });
+for(const Type of [PC,Android])test(Type.name+' dex prioritizes reachable encounters when the next roads are still blocked',()=>{
+ const g=ready(Type),w=g.data.kantoWorld,map=require('../../shared/kanto-map.json');
+ w.location='pewter';w.position={...map.points.pewter};
+ const hint=g.panelState(now).collection.find(p=>p.id===56).acquisition.routes.find(r=>r.kind==='wild');
+ assert.equal(hint.chance,0);assert.match(hint.text,/^서식지 · 22번도로/);assert.doesNotMatch(hint.text,/[34]번도로/);
+ const odds=id=>wildDistribution(1,g.data.owned[g.data.activeId].level,g.wildOptions(world.byId.get(id))).pokemon.find(p=>p.id===56)?.chance||0;
+ assert.ok(odds('route-22')>odds('viridian'));
+});
 test('PC and Android share geography; second-region wilds do not inherit the first road habitat or levels',()=>{
  const pc=late(PC),android=new Android(pc.data,now);const a=pc.panelState(now).kantoWorld,b=android.panelState(now).kantoWorld;for(const key of ['map','places','levels'])assert.deepEqual(a[key],b[key]);assert.equal(b.travelMode,'touches');assert.equal(b.roadProgress,null);
  assert.ok(pc.unlockJohto(now,[25]));assert.deepEqual(pc.wildOptions().habitat,require('../../shared/johto-world.cjs').habitat(pc));assert.equal(pc.wildOptions().minimumEncounterLevel,undefined);assert.equal(pc.snapshot(now).location.id,'j-newbark');assert.equal(pc.panelState(now).kantoWorld.active,false);assert.ok(!pc.requestAction('travel','forest',now));

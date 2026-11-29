@@ -110,8 +110,8 @@ function current(game){return byId.get(init(game).location);}
 function range(game,p=current(game)){
  const nearby=sources(game,p),max=Math.min(Math.max(...nearby.map(q=>q.max)),game.wildLevelCap());return {min:Math.min(...nearby.map(q=>q.min),max),max};
 }
-function options(game){
- const p=current(game),levels=range(game,p);
+function options(game,p=current(game)){
+ const levels=range(game,p);
  return {habitat:habitat(game,p),minimumEncounterLevel:levels.min,maximumLevel:levels.max};
 }
 function position(game){const state=init(game);return state.position||map.points[state.location];}
@@ -127,9 +127,7 @@ function status(game,id,point){
  if(game.data.mobileStory?.safari?.trip)return {state:'waiting',reason:'사파리 탐험을 마치면 이동해요.'};
  return null;
 }
-function travel(game,id,now,point){
- if(!byId.has(id)||!active(game)||!validPosition(id,point)||game.data.battle||game.data.suspendedWild||story.modern(game)&&!game.data.kantoStory.mapAt&&!game.guiding)return false;
- const state=init(game,now),to=point||map.points[id];
+function routeOptions(game,state,id,to){
  // Imported players can already stand beyond a newly enforced story gate.
  // Let them return through the same blocked area to an open road, while a
  // destination behind that unfinished gate still remains inaccessible.
@@ -142,7 +140,21 @@ function travel(game,id,now,point){
  // are part of passing through. Visiting it adds no distance or manual event.
  const routeMap=passesForest?{...map,transits:[{location:'forest',...map.points.forest}]}:map;
  const open=(place,point)=>(unlocked(game,byId.get(place),point)||retreat.has(place)||place==='pewter'&&passesForest&&story.gate(game,place)==='forest'||place==='saffron'&&id!=='saffron'&&game.data.badges.includes('misty'))&&(!['route-23','victory-road','indigo'].includes(place)||!!state.leaguePass);
- return journey.move(game,state,routeMap,id,to,open,byId.get(id).name,now,(a,b)=>!crossingGate(game,a,b));
+ return {routeMap,open,cross:(a,b)=>!crossingGate(game,a,b)};
+}
+function travel(game,id,now,point){
+ if(!byId.has(id)||!active(game)||!validPosition(id,point)||game.data.battle||game.data.suspendedWild||story.modern(game)&&!game.data.kantoStory.mapAt&&!game.guiding)return false;
+ const state=init(game,now),to=point||map.points[id],{routeMap,open,cross}=routeOptions(game,state,id,to);
+ return journey.move(game,state,routeMap,id,to,open,byId.get(id).name,now,cross);
+}
+function canReach(game,p){
+ const state=init(game);
+ if(state.location===p.id)return true;
+ if(story.modern(game)&&!game.data.kantoStory.mapAt||!unlocked(game,p))return false;
+ const to=map.points[p.id],{routeMap,open,cross}=routeOptions(game,state,p.id,to);
+ if(!open(p.id,to))return false;
+ const result=journey.plan(routeMap,position(game),to,open,cross);
+ return !!result&&!result.blocked;
 }
 function advance(game,now){
  const s=init(game),old=s.journey,block=old?.blocked||s.blocked;
@@ -180,4 +192,4 @@ function snapshot(game,now=Date.now()){
  return {active:active(game),location:here.id,name:here.name,levels,map,facilities:require('./known-facilities.cjs')(state),manualTravel:!story.modern(game)||!!game.data.kantoStory.mapAt,...journey.snapshot(state,game.random),...(game.platform==='mobile'&&(!story.modern(game)||game.data.kantoStory.mapAt)?require('./step-travel.cjs').snapshot(game,state):{}),position:position(game),checkpoint:checkpoint(game),facing:state.walk?walking.frame(state.walk,state.walk.at+state.walk.duration).direction:'down',walk:active(game)&&state.walk&&now<state.walk.at+state.walk.duration?state.walk:null,pending:selected?.location||null,places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,x:p.x,y:p.y,activity:p.activity,open:unlocked(game,p),visited:!!state.visited[p.id],current:p.id===here.id,levels:range(game,p),reason:reason(game,p)})),links};
 }
 function locationsFor(id){return places.filter(p=>[p,...(townRoads[p.id]||[]).map(id=>byId.get(id))].some(q=>(habitats[q.habitat]||[]).some(h=>h.id===id)));}
-module.exports={places,byId,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={places,byId,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

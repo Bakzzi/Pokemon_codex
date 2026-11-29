@@ -3,13 +3,41 @@ const {data,species,wildDistribution,wildEligible,wildMinimum}=require('./pokemo
 const nursery=require('./daycare.cjs');
 const world=require('../shared/kanto-world.cjs');
 const aquatic=require('../shared/local-habitats.cjs'),habitatData=require('../shared/kanto-habitats.json');
-const parents=new Map(),breedingCache=new Map();
+const parents=new Map(),breedingCache=new Map(),habitatCache=new WeakMap();
 for(const p of data.pokemon)for(const rule of p.evolutions){
   if(!parents.has(rule.to))parents.set(rule.to,[]);
   parents.get(rule.to).push({from:p.id,...rule});
 }
 const percent=n=>(n*100).toLocaleString('ko-KR',{maximumFractionDigits:5})+'%';
 const wildPercent=n=>n>0&&n<.0001?'0.01% 미만':(n*100).toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+function habitatHints(game,region,options){
+  const g=game.data,generation=game.maxGeneration(),level=g.owned[g.activeId].level;
+  const place=region.init(game);
+  // Live panels refresh during routine turns. Reuse the index until travel,
+  // unlock conditions, or a player's encounter odds can actually change it.
+  const stamp=JSON.stringify([generation,level,place.location,place.position,place.leaguePass,
+    options.maximumLevel,options.minimumLevel,options.champion,options.additions,options.excluded,
+    options.champion?Object.keys(options.caught||{}).filter(id=>options.caught[id]):null,
+    g.badges,g.kantoStory,g.johto?.cleared,g.trainingDevice?.snorlaxWonAt,g.trainingDevice?.legacyRoadAccess,
+    g.mobileStory?.scopeObtainedAt,g.mobileStory?.safari?.completedAt,g.mobileStory?.rivals?.['rival-league']?.state,
+    aquatic.waterAccess(game)]);
+  const cached=habitatCache.get(game);if(cached?.stamp===stamp)return cached.hints;
+  const hints=new Map();
+  for(const destination of region.places){
+    if(destination.id===options.location||!region.canReach(game,destination))continue;
+    for(const {id,chance} of wildDistribution(generation,level,game.wildOptions(destination)).pokemon){
+      if(chance<=0)continue;
+      if(!hints.has(id))hints.set(id,[]);
+      hints.get(id).push({name:destination.name,chance});
+    }
+  }
+  for(const places of hints.values())places.sort((a,b)=>b.chance-a.chance);
+  habitatCache.set(game,{stamp,hints});return hints;
+}
+function habitatText(places,limit){
+  const names=[...new Set((places||[]).map(place=>place.name))];
+  return names.length?'서식지 · '+names.slice(0,limit).join(' · ')+(names.length>limit?' 외':'')+'.':'';
+}
 function breedingRoutes(generation){
   if(breedingCache.has(generation))return breedingCache.get(generation);
   const routes=new Map();
@@ -26,14 +54,16 @@ function breedingRoutes(generation){
 function collectionHints(game){
   const generation=game.maxGeneration(),activeLevel=game.data.owned[game.data.activeId].level;
   const options=game.wildOptions(),distribution=wildDistribution(generation,activeLevel,options),chances=new Map(distribution.pokemon.map(p=>[p.id,p.chance]));
+  const local=!!options.habitat,habitats=local&&world.active(game)?habitatHints(game,world,options):null;
   const eggs=breedingRoutes(generation),owned=new Set(Object.values(game.data.owned).map(p=>p.id));
   const ref=id=>'No.'+id+' '+(game.data.seen[id]?species.get(id).name:'???');
   const result=new Map();
   for(const p of data.pokemon.filter(p=>p.generation<=generation)){
     const routes=[],wildAllowed=wildEligible(p,generation,100),minimum=wildMinimum(p),chance=chances.get(p.id)||0;
     if(wildAllowed){
-      const local=!!options.habitat,locations=local?world.locationsFor(p.id):[];
-      const text=local&&chance===0&&locations.length?'서식지 · '+[...new Set(locations.map(p=>p.name))].slice(0,4).join(' · ')+(locations.length>4?' 외':'')+'.':options.maximumLevel<minimum?'야생 레벨 상한 Lv.'+minimum+' 이상에서 출현.':activeLevel<minimum?'출전 동료 Lv.'+minimum+'부터 야생에서 출현.':'현재 '+wildPercent(chance)+' 확률로 야생에서 출현.';
+      const elsewhere=habitatText(habitats?.get(p.id),4);
+      const text=chance>0?'현재 '+wildPercent(chance)+' 확률로 야생에서 출현.':elsewhere||
+        (options.maximumLevel<minimum?'야생 레벨 상한 Lv.'+minimum+' 이상에서 출현.':activeLevel<minimum?'출전 동료 Lv.'+minimum+'부터 야생에서 출현.':'지금 갈 수 있는 곳에서는 만나기 어려워요.');
       const bonus=[];
       const badge={145:6,144:7,146:8}[p.id];
       if(badge)bonus.push(badge+'번째 뱃지 획득');
@@ -41,8 +71,8 @@ function collectionHints(game){
       let note=bonus.length?(game.data.caught[p.id]?'포획을 마쳐 추가 출현 보너스가 종료됐어요.':bonus.join(' 또는 ')+' 시 포획에 성공할 때까지 출현 확률이 올라요.'):'';
       if(p.id===151)note='No.1~150을 모두 등록하면 출현 확률이 올라요.';
       if(!aquatic.waterAccess(game)&&aquatic.waterOnly(habitatData,p.id))note=[aquatic.waterHint,note].filter(Boolean).join(' ');
-      if(local&&chance===0&&minimum>options.maximumLevel)note=[note,'출현하려면 서식지의 야생 레벨 상한이 Lv.'+minimum+' 이상이어야 해요.'].filter(Boolean).join(' ');
-      else if(local&&chance===0&&activeLevel<minimum)note=[note,'출전 동료 Lv.'+minimum+'부터 만날 수 있어요.'].filter(Boolean).join(' ');
+      if(local&&chance===0&&!elsewhere&&minimum>options.maximumLevel)note=[note,'출현하려면 서식지의 야생 레벨 상한이 Lv.'+minimum+' 이상이어야 해요.'].filter(Boolean).join(' ');
+      else if(local&&chance===0&&!elsewhere&&activeLevel<minimum)note=[note,'출전 동료 Lv.'+minimum+'부터 만날 수 있어요.'].filter(Boolean).join(' ');
       routes.push({kind:'wild',text,chance,minimumLevel:minimum,...(note?{note}:{})});
     }
     if(p.id===25)routes.push({kind:'starter',text:'매 시즌 시작할 때 Lv.5 동료로 지급'});
@@ -73,4 +103,4 @@ function collectionHints(game){
   }
   return result;
 }
-module.exports={collectionHints};
+module.exports={collectionHints,habitatHints,habitatText,wildPercent};

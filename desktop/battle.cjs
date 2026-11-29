@@ -181,7 +181,7 @@ function bestPartner(game,b){
   }
   return next;
 }
-function choose(sim,side,preferred,allowSwitch,eligible){
+function choose(sim,side,preferred,allowSwitch,eligible,prepareCapture){
   const mon=side.active[0];
   if(side.activeRequest?.forceSwitch){
     const living=side.pokemon.filter(p=>!p.isActive&&p.hp>0&&!p.fainted&&(!eligible||eligible.includes(p.name)));
@@ -190,7 +190,13 @@ function choose(sim,side,preferred,allowSwitch,eligible){
   }
   if(side.activeRequest?.wait)return null;
   if(preferred&&mon.name!=='u'+preferred){const pick=side.pokemon.find(p=>p.name==='u'+preferred&&p.hp>0&&!p.fainted);if(pick&&!mon.trapped)return 'switch '+(side.pokemon.indexOf(pick)+1);}
-  try{return ai.plan(sim,side.n,{allowSwitch,eligible}).action;}
+  try{
+    if(prepareCapture&&!preferred&&!mon.getLockedMove()){
+      const action=ai.capturePlan(sim,eligible);
+      if(action)return action;
+    }
+    return ai.plan(sim,side.n,{allowSwitch,eligible}).action;
+  }
   catch(error){
     // Prediction is optional. An AI error must not escape into the application
     // timer and stop saving/reading Codex activity. Native default is legal.
@@ -331,7 +337,8 @@ function step(game,b){
       const item=consumables.choose(game,b,sim);
       const capture=!b.pendingSwitch&&!!sim.p1.activeRequest?.active&&!sim.p1.active[0].getLockedMove()&&!!game.captureOpportunity(b);
       const eligible=game.availablePartners().map(uid=>'u'+uid);
-      const choices=sim.sides.map(s=>s.n===0&&(item||capture)?'default':choose(sim,s,s.n===0?b.pendingSwitch:null,s.n===0&&b.kind==='trainer'&&!b.manualMatchup&&!b.pendingSwitch&&sim.turn-(b.aiLastSwitch??-10)>=3,s.n===0?eligible:null));
+      const prepareCapture=b.kind==='wild'&&!b.captureStarted&&!b.captureAttempts&&b.foe.hp>0&&game.captureRequested(b.foe.id);
+      const choices=sim.sides.map(s=>s.n===0&&(item||capture)?'default':choose(sim,s,s.n===0?b.pendingSwitch:null,s.n===0&&b.kind==='trainer'&&!b.manualMatchup&&!b.pendingSwitch&&sim.turn-(b.aiLastSwitch??-10)>=3,s.n===0?eligible:null,s.n===0&&prepareCapture));
       for(let i=0;i<choices.length;i++)if(choices[i]&&!sim.sides[i].choose(choices[i]))sim.sides[i].autoChoose();
       // The pinned simulator models held items, not a trainer's Bag. Reserve
       // exactly one ordinary action for a Bag event ahead of moves, while

@@ -52,6 +52,70 @@ function damage(sim,actor,target,move){
 function expectedDamage(sim,actor,target,move){
   return damage(sim,actor,target,move)*accuracy(sim,actor,target,move);
 }
+const unsafeCaptureMoves=new Set(['bide','counter','mirrorcoat','magnitude','present','psywave','triplekick','struggle','beatup']);
+function captureStatus(sim,actor,target,move){
+  if(!['slp','par'].includes(move.status)||target.status||target.side.sideConditions.safeguard||
+    target.volatiles.substitute||target.ability==='soundproof'&&move.flags.sound||
+    !target.runStatusImmunity(move.status)||move.ignoreImmunity===false&&!target.runImmunity(move.type))return 0;
+  if(move.status==='slp'&&['insomnia','vitalspirit'].includes(target.ability)||move.status==='par'&&target.ability==='limber')return 0;
+  return accuracy(sim,actor,target,move)*(move.status==='slp'?32:23);
+}
+function captureAttack(sim,actor,target,move){
+  if(move.category==='Status'||move.ohko||move.selfdestruct||move.selfSwitch||move.forceSwitch||
+    unsafeCaptureMoves.has(move.id)||blocked(actor,target,move))return null;
+  const hit=accuracy(sim,actor,target,move);
+  if(!hit)return null;
+  const form=sim.dex.getActiveMove(move),hits=move.multihit||1;
+  const estimate=(roll,crit)=>{
+    sim.randomizer=damage=>Math.floor(damage*roll);
+    form.willCrit=crit;
+    return Math.max(0,sim.actions.getDamage(actor,target,form,true)||0);
+  };
+  const minimum=estimate(.85,false)*(Array.isArray(hits)?hits[0]:hits);
+  const maximumHits=Array.isArray(hits)?hits.at(-1):hits;
+  const maximum=estimate(1,false)*maximumHits;
+  const critical=estimate(1,true)*maximumHits;
+  if(!minimum||!form.noFaint&&minimum>=target.hp)return null;
+  const remaining=target.hp-Math.floor(target.maxhp/2);
+  const safe=form.noFaint||maximum<target.hp;
+  const criticalRisk=!form.noFaint&&critical>=target.hp;
+  const progress=(minimum+maximum)/2;
+  const score=hit*(36+30*Math.min(1,progress/remaining)+(minimum>=remaining?12:0)-
+    (criticalRisk?18:0)-(move.flags.charge?22:0));
+  return {safe,score:safe?score:score*clamp((target.hp-minimum)/(maximum-minimum||1),0,1)};
+}
+function capturePlan(live,eligible){
+  const sim=model(live.toJSON()),side=sim.p1,actor=side.active[0],target=side.foe.active[0];
+  const movesFor=mon=>legal(mon).map(move=>({move,attack:captureAttack(sim,mon,target,move)}));
+  const bestAttack=(moves,safe)=>moves.filter(entry=>entry.attack?.safe===safe)
+    .sort((a,b)=>b.attack.score-a.attack.score)[0];
+  const moves=movesFor(actor),safe=bestAttack(moves,true);
+  const status=moves.map(({move})=>({move,score:captureStatus(sim,actor,target,move)}))
+    .sort((a,b)=>b.score-a.score)[0];
+  // A reliable status can buy time and improve capture odds. Going straight
+  // to a safe throw still takes priority when it does not risk a knockout.
+  if(status?.score>0&&(!safe||safe.attack.score<55))return 'move '+status.move.id;
+  if(safe)return 'move '+safe.move.id;
+  if(!actor.trapped&&!actor.volatiles.mustrecharge&&actor.getSemiLockedMove(false)!=='struggle'){
+    const reserves=side.pokemon.filter(p=>!p.isActive&&!p.fainted&&p.hp&&eligible.includes(p.name));
+    let best=null;
+    for(const mon of reserves){
+      side.active[0]=mon;
+      try{
+        const move=bestAttack(movesFor(mon),true);
+        if(!move)continue;
+        sim.randomizer=damage=>Math.floor(damage*.925);
+        const incoming=Math.max(0,...legal(target).map(attack=>expectedDamage(sim,target,mon,attack)));
+        if(incoming>=mon.hp)continue;
+        const score=move.attack.score-20*incoming/mon.hp;
+        if(!best||score>best.score)best={mon,score};
+      }finally{side.active[0]=actor;}
+    }
+    if(best)return 'switch '+(side.pokemon.indexOf(best.mon)+1);
+  }
+  const risky=bestAttack(moves,false);
+  return risky?'move '+risky.move.id:null;
+}
 function bestAttack(sim,actor,target){
   const options=legal(actor),pool=options.length?options:[sim.dex.moves.get('struggle')];
   if(actor.status==='slp'&&actor.statusState.time>(actor.ability==='earlybird'?2:1)){
@@ -226,4 +290,4 @@ function plan(live,n,{allowSwitch=false,eligible=null}={}){
   }
   return {...best,forecasts,evaluations};
 }
-module.exports={plan,rankMove,damage,accuracy,model,position};
+module.exports={plan,capturePlan,rankMove,damage,accuracy,model,position};

@@ -44,13 +44,22 @@ function init(game,now=Date.now()){
  game.data.johtoWorld={revision:2,location,position:{...byId.get(location).point},visited:{[location]:now}};journey.init(game.data.johtoWorld,game.random);return game.data.johtoWorld;
 }
 function unlocked(game,p){return !!p&&(!p.requires||J.done(game,p.requires))&&(p.id!=='j-k-diglett'||J.done(game,'j-k-snorlax'));}
+function regionEntry(game,p){return p.id==='j-silver'?p.id:p.zone==='kanto'?(J.done(game,'j-ship')?'j-k-vermilion':'j-k-indigo'):'j-newbark';}
+function canReach(game,p){
+ const s=init(game),old=byId.get(s.location);
+ if(s.location===p.id)return true;
+ if(!unlocked(game,p))return false;
+ const map=maps[p.zone],entry=old.zone!==p.zone||p.id==='j-silver'?map.points[regionEntry(game,p)]:s.position||old.point;
+ const result=journey.plan(map,entry,p.point,id=>unlocked(game,byId.get(id)));
+ return !!result&&!result.blocked;
+}
 function status(game,id,point){if(!J.active(game)||!byId.has(id))return {state:'invalid',reason:'지금 모험 중인 지방의 장소를 선택해 주세요.'};const p=byId.get(id),map=maps[p.zone];if(point&&!map.roads.some(c=>c.place===id&&journey.same(c,point))&&!journey.same(point,p.point))return {state:'invalid',reason:'지도에 표시된 길을 선택해 주세요.'};const s=init(game);if(s.journey?.destination===id&&journey.same(s.journey.position,point||p.point))return {state:'done',reason:'이곳으로 모험하고 있어요.'};if(s.location===id&&journey.same(s.position,point||p.point)&&!s.blocked&&!s.journey)return {state:'done',reason:'지금 탐험 중이에요.'};return null;}
 function travel(game,id,now,point){
  if(status(game,id,point)?.state==='invalid'||game.data.battle||game.data.suspendedWild)return false;
  const s=init(game),p=byId.get(id),map=maps[p.zone],to=point||p.point,old=byId.get(s.location);
  if(old.zone!==p.zone||id==='j-silver'){
   if(!unlocked(game,p)){s.journey=null;s.blocked={location:id,checkpoint:id,position:{...to},at:now};game.holdUntil(now+180);return true;}
-  const entryId=id==='j-silver'?id:p.zone==='kanto'?(J.done(game,'j-ship')?'j-k-vermilion':'j-k-indigo'):'j-newbark',entry=id==='j-silver'?to:maps[p.zone].points[entryId];
+  const entryId=regionEntry(game,p),entry=id==='j-silver'?to:maps[p.zone].points[entryId];
   if(game.platform==='mobile'){
    const arrival={...s,visited:{...s.visited},location:entryId,position:{...entry}};if(!journey.move(game,arrival,map,id,to,place=>unlocked(game,byId.get(place)),p.name,now))return false;
    // Separate regional maps have no shared cell edge. The crossing still costs
@@ -88,4 +97,4 @@ function snapshot(game,now=Date.now()){
  const s=init(game),current=byId.get(s.location),map=maps[current.zone],pending=game.data.pendingActions?.find(a=>['travel','world-pass'].includes(a.kind));
  return {active:true,location:s.location,name:current.name,zone:current.zone,map,maps,facilities:require('./known-facilities.cjs')(s,true),...journey.snapshot(s,game.random),...(game.platform==='mobile'?require('./step-travel.cjs').snapshot(game,s):{}),position:s.position,levels:{max:game.wildLevelCap()},walk:s.walk&&now<s.walk.at+s.walk.duration?s.walk:null,facing:s.walk?walking.frame(s.walk,s.walk.at+s.walk.duration).direction:'down',pending:pending?.location||null,checkpoint:checkpoint(game),locations:Object.fromEntries([...J.nodes.keys()].map(id=>[id,locationFor(id)])),places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,zone:p.zone,current:p.id===s.location,open:unlocked(game,p),visited:!!s.visited[p.id],levels:{max:game.wildLevelCap()},notice:[...J.nodes.values()].some(n=>locationFor(n.id)===p.id&&J.available(game,n))}))};
 }
-module.exports={init,travel,status,checkpoint,passageStatus,pass,locationFor,snapshot,maps,places,byId,townRoads,habitat,poolNames,locationsFor,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={init,travel,status,checkpoint,passageStatus,pass,locationFor,snapshot,maps,places,byId,townRoads,habitat,poolNames,locationsFor,canReach,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

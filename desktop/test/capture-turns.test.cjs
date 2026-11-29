@@ -73,6 +73,31 @@ test('crossing half HP waits until the next player choice instead of adding a fr
   for(let i=0;b.captureAttempts===0;i++){assert.ok(i<5);advance(g);}
   assert.equal(b.captureAttempts,1);assert.equal(b.foe.hp,hp);assert.equal(battle.engine(g,b).turn,2);
 });
+for(const [platform,Type] of [['PC',Desktop],['Android',Mobile]]){
+  test(platform+' uses a weaker legal attack to reach its first throw without knocking out an unregistered wild target',()=>{
+    const {g,b,uid}=fixture(Type,{hp:1,foe:74,foeMoves:[150],heroMoves:[56,33]});
+    const sim=battle.engine(g,b);
+    assert.ok(battle.dex.moves.get('hydropump').basePower>battle.dex.moves.get('tackle').basePower);
+    assert.equal(require('../battle-ai.cjs').capturePlan(sim,['u'+uid]),'move tackle');
+    advance(g);assert.equal(b.party[uid].pp[33],34);assert.equal(b.party[uid].pp[56],5);
+    for(let i=0;b.captureAttempts===0;i++){assert.ok(i<45);advance(g);}
+    assert.ok(b.foe.hp>0&&b.foe.hp<=b.foe.maxHp/2);
+  });
+}
+test('capture preparation may use a useful status and switches only to a deployed eligible partner',()=>{
+  const {g,b,uid}=fixture(Game,{hp:1,foe:74,foeMoves:[150],heroMoves:[56,86,79]});
+  const reserve=g.addPokemon(96,48,'fixture',now);g.data.owned[reserve].moves=[69];
+  g.data.slots[1]=reserve;
+  b.party[reserve]=g.memberCombatant(g.data.owned[reserve]);
+  battle.invalidate(b);
+  const ai=require('../battle-ai.cjs'),sim=battle.engine(g,b),target=sim.p2.active[0];
+  assert.equal(ai.capturePlan(sim,['u'+uid]),'move sleeppowder'); // Ground type blocks Thunder Wave.
+  target.setStatus('slp');
+  assert.equal(ai.capturePlan(sim,['u'+uid]),null);
+  assert.equal(ai.capturePlan(sim,['u'+uid,'u'+reserve]),'switch 2');
+  advance(g);
+  assert.equal(g.data.activeId,reserve);assert.equal(b.captureAttempts,0);
+});
 test('throwing is the trainer action even when the partner is asleep and has no PP',()=>{
   const {g,b,uid}=fixture();b.party[uid].status='sleep';b.party[uid].pp[55]=0;battle.invalidate(b);
   const hp=b.party[uid].hp;advance(g);assert.equal(b.captureAttempts,1);assert.equal(b.party[uid].hp,hp);

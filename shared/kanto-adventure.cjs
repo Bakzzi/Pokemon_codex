@@ -43,7 +43,7 @@ function withKanto(Base){return class KantoAdventure extends Base{
  captureRequested(id){return (!K.modern(this)||this.data.kantoStory.dexAt)&&!K.fossilBlocked(this,id)&&super.captureRequested(id);}
  canReserveCapture(id){return !K.fossilBlocked(this,id)&&(!K.modern(this)||!fossilIds.includes(id))&&super.canReserveCapture(id);}
  canAcquireSpecies(id){return !K.fossilBlocked(this,id);}
- wildOptions(){const o=super.wildOptions();return K.modern(this)?{...o,excluded:[...new Set([...(o.excluded||[]),...fossilIds])]}:o;}
+ wildOptions(place){const o=super.wildOptions(place);return K.modern(this)?{...o,excluded:[...new Set([...(o.excluded||[]),...fossilIds])]}:o;}
  wildLevelCap(){
   if(!K.modern(this)||this.data.johtoUnlocked)return super.wildLevelCap();
   const gyms=K.order.map(i=>data.bosses[i]),next=gyms.findIndex(b=>!this.data.badges.includes(b.id)),league=data.bosses.slice(8).map((_,i)=>this.battleBoss({kind:'trainer',bossIndex:8+i,mobileLeagueRevision:1}));

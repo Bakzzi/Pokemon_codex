@@ -6,6 +6,7 @@ const consumables=require('../desktop/consumables.cjs');
 const storyText=require('./johto-dialogue.cjs');
 const discovery=require('./challenge-discovery.cjs');
 const world=require('./johto-world.cjs');
+const {habitatHints,habitatText,wildPercent}=require('../desktop/acquisition.cjs');
 const oddEgg=[172,173,174,236,238,239,240];
 const aquatic=require('./local-habitats.cjs'),habitatData=require('./johto-habitats.json');
 const itemNames={'squirt-bottle':'꼬부기물뿌리개','secret-potion':'비전신약','clear-bell':'크리스탈방울','silver-wing':'은빛날개','rainbow-wing':'무지갯빛날개','ss-ticket':'승선티켓','machine-part':'기계부품','expansion-card':'라디오 확장카드','gs-ball':'GS볼','red-scale':'빨간비늘'};
@@ -173,13 +174,14 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   const nextOpponent=J.revisits.find(n=>!J.done(this,n.id))||J.nodes.get('j-red');
   return wildLevelCap(count,!!this.data.johto?.champion,{region:2,gyms:J.gyms,league:J.league,nextOpponent});
  }
- wildOptions(){
-  const previous=super.wildOptions();if(!J.active(this))return previous;
+ wildOptions(place){
+  const previous=super.wildOptions(place);if(!J.active(this))return previous;
   J.init(this);
+  place??=world.byId.get(world.init(this).location);
   // These species have ordinary Johto habitats even when their Kanto route
   // was Safari-only. Scyther must remain obtainable as Scizor's parent.
   const habitats=[113,115,123,127,128,131],regional=habitats.filter(id=>!J.done(this,id===123||id===127?'j-park':'j-morty'));
-  return {...previous,habitat:world.habitat(this),location:world.init(this).location,champion:!!this.data.johto?.champion,minimumLevel:this.encounterBonus()?.minimumLevel||0,excluded:[...new Set([...(previous.excluded||[]).filter(id=>!habitats.includes(id)),...regional,...J.wildExclusions(this)])],additions:[...previous.additions,...J.bonuses(this)]};
+  return {...previous,habitat:world.habitat(this,place),location:place.id,champion:!!this.data.johto?.champion,minimumLevel:this.encounterBonus()?.minimumLevel||0,excluded:[...new Set([...(previous.excluded||[]).filter(id=>!habitats.includes(id)),...regional,...J.wildExclusions(this)])],additions:[...previous.additions,...J.bonuses(this)]};
  }
  snapshot(now=Date.now()){
   const s=super.snapshot(now),b=this.data.battle;if(!J.active(this))return s;
@@ -187,15 +189,18 @@ function withJohto(Base){return class JohtoAdventure extends Base{
  }
  panelState(now=Date.now()){
   const s=super.panelState(now);if(!J.active(this))return s;
-  const options=this.wildOptions();
-  const realChance=new Map(wildDistribution(2,this.data.owned[this.data.activeId].level,options).pokemon.map(p=>[p.id,p.chance]));
+  const options=this.wildOptions(),level=this.data.owned[this.data.activeId].level;
+  const realChance=new Map(wildDistribution(2,level,options).pokemon.map(p=>[p.id,p.chance]));
+  const habitats=habitatHints(this,world,options);
   const ref=id=>'No.'+id+' '+(this.data.seen[id]?species.get(id).name:'???');
   for(const p of s.collection){
    const original=p.acquisition,routes=original.routes.filter(r=>r.kind!=='wild'&&!(p.id<152&&J.routeGates.has(p.id)&&r.kind==='event')),wild=wildEligible(species.get(p.id),2,100)&&!J.noWild.has(p.id),gate=J.routeGates.get(p.id),open=!gate||J.done(this,gate);
    if(wild){
     const current=realChance.get(p.id)||0;
     const hint=gate==='j-k-blue'?'성도와 관동의 체육관을 모두 통과하면 야생에서 만날 수 있어요.':gate==='j-ship'?'관동에 다시 도착한 뒤 야생에서 만날 수 있어요.':gate==='j-ice-path'?'얼음샛길에 도달한 뒤 야생에서 만날 수 있어요.':gate==='j-ruins'?'알프의유적을 조사한 뒤 야생에서 만날 수 있어요.':gate==='j-park'?'자연공원의 채집대회에 참가한 뒤 야생에서 만날 수 있어요.':J.specialIds.includes(p.id)?'성도의 전설과 관련된 이야기를 따라가 보세요.':'성도에서 모험을 더 진행하면 야생에서 만날 수 있어요.';
-    const nearby=world.locationsFor(p.id).slice(0,3).map(p=>p.name).join(' · '),text=current?'현재 '+(current*100).toFixed(2)+'% 확률로 야생에서 출현.':nearby?nearby+'에서 만날 수 있어요.':'다른 도로에서도 찾아보세요.';
+    const minimum=wildMinimum(species.get(p.id)),nearby=habitatText(habitats.get(p.id),3);
+    const text=current?'현재 '+wildPercent(current)+' 확률로 야생에서 출현.':nearby||
+      (options.maximumLevel<minimum?'야생 레벨 상한 Lv.'+minimum+' 이상에서 출현.':level<minimum?'출전 동료 Lv.'+minimum+'부터 야생에서 출현.':'지금 갈 수 있는 곳에서는 만나기 어려워요.');
     routes.unshift({kind:'wild',chance:current,minimumLevel:wildMinimum(species.get(p.id)),text:open?text:hint,...(J.specialIds.includes(p.id)&&open?{note:this.data.caught[p.id]?'포획을 마쳐 추가 출현 보너스가 종료됐어요.':'모험을 진행할수록 포획에 성공할 때까지 더 자주 만날 수 있어요.'}:{})});
    }
    if(wild&&!aquatic.waterAccess(this)&&aquatic.waterOnly(habitatData,p.id)){const r=routes.find(r=>r.kind==='wild');r.note=[aquatic.waterHint,r.note].filter(Boolean).join(' ');}
