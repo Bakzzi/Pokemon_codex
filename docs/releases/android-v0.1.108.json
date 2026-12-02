@@ -1,0 +1,40 @@
+{
+  "version": "0.1.108",
+  "versionCode": 110,
+  "platform": "android",
+  "channel": "android-preview",
+  "sourceCommit": "028d5dbb733b3419cc7fb2e307bc3cf737d544d9",
+  "sourceTag": "android-v0.1.108",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/android-v0.1.108",
+  "package": "io.github.bakzzi.pokemonidle",
+  "minSdk": 31,
+  "targetSdk": 36,
+  "artifact": "Pokemon-Idle-0.1.108.apk",
+  "bytes": 11882418,
+  "sha256": "6dc15a78213add5065df08760621cffbbeae8f23e4ed48c8dc64703c59824f94",
+  "signingCertificateSha256": "5604ed4e294970f902dbb88ded471d487fd99cce1f907b9963c43a7f7b2a0a44",
+  "build": {
+    "commands": [
+      "npm.cmd run mobile:bundle",
+      "gradle --offline --no-daemon assembleRelease lintRelease assembleReleaseAndroidTest -x bundleGame"
+    ],
+    "buildTools": "36.1.0",
+    "node": "22.11.0",
+    "gradle": "8.13",
+    "agp": "8.13.0"
+  },
+  "validation": {
+    "embeddedFilesMatched": 479,
+    "bundleSha256": "9a6a20289bf46d5660d38de45398049e5a29048c507d7a94373cd2fafc2d708c",
+    "lintRelease": "passed",
+    "instrumentationApk": "compiled",
+    "nodeTestsPassed": 1034,
+    "packagedChromiumMovementAndPartyChecksWithAndroidBridgeFixture": true,
+    "githubDownloadSha256Matched": true,
+    "apkSignatureVerified": true
+  },
+  "retention": {
+    "publicLatest": "0.1.108",
+    "previousPublic": "0.1.107"
+  }
+}
