@@ -1,0 +1,39 @@
+{
+  "version": "0.1.109",
+  "versionCode": 111,
+  "platform": "android",
+  "channel": "android-preview",
+  "sourceCommit": "c7c2cd651e992a339ea0773f1ae3cc204323d1e1",
+  "sourceTag": "android-v0.1.109",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/android-v0.1.109",
+  "package": "io.github.bakzzi.pokemonidle",
+  "minSdk": 31,
+  "targetSdk": 36,
+  "artifact": "Pokemon-Idle-0.1.109.apk",
+  "bytes": 11882822,
+  "sha256": "b8d65c3e66dca2de0831101147b57bbe54c8cefa122c903c42e301c5d661b656",
+  "signingCertificateSha256": "5604ed4e294970f902dbb88ded471d487fd99cce1f907b9963c43a7f7b2a0a44",
+  "build": {
+    "commands": [
+      "npm.cmd run mobile:bundle",
+      "gradle --offline --no-daemon assembleRelease lintRelease -x bundleGame"
+    ],
+    "buildTools": "36.1.0",
+    "node": "22.11.0",
+    "gradle": "8.13",
+    "agp": "8.13.0"
+  },
+  "validation": {
+    "embeddedFilesMatched": 479,
+    "bundleSha256": "e34f4aee7c71a5213de420826564f331931b647742ee65593d9a30b3cba8a652",
+    "lintRelease": "passed",
+    "nodeTestsPassed": 1039,
+    "packagedChromiumEvolutionCaptureWithAndroidBridgeFixture": true,
+    "githubDownloadSha256Matched": true,
+    "apkSignatureVerified": true
+  },
+  "retention": {
+    "publicLatest": "0.1.109",
+    "previousPublic": "0.1.108"
+  }
+}
