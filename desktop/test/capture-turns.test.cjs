@@ -57,11 +57,37 @@ test('healing over half HP after the first ball keeps using the same quota',()=>
 });
 test('caught wild Pokemon are attacked unless another capture has been reserved',()=>{
   for(const reserved of [false,true]){
-    const {g,b}=fixture(Game,{foe:19,foeMoves:[150]});g.data.caught[19]=now;if(reserved)assert.ok(g.reserveCapture(19,1,now));
+    const {g,b}=fixture(Game,{foe:19,foeMoves:[150]});g.data.caught[19]=g.data.caught[20]=now;if(reserved)assert.ok(g.reserveCapture(19,1,now));
     advance(g);assert.equal(g.data.animation.kind,reserved?'capture':'attack');assert.equal(b.captureAttempts,reserved?1:0);
   }
 });
 for(const [platform,Type] of [['PC',Desktop],['Android',Mobile]]){
+  test(platform+' catches only enough Eevee to fill the missing final forms and preserves the existing partner',()=>{
+    const {g,b}=fixture(Type,{foe:133});
+    const existing=g.addPokemon(133,5,'fixture',now);
+    g.data.caught[134]=now;
+    assert.equal(g.evolutionCaptureNeeded(133),true);
+    assert.equal(g.panelState(now).collection.find(p=>p.id===133).evolutionCapture,true);
+    assert.equal(g.data.captureReservations[133],undefined);
+    g.random=()=>0;
+    advance(g);
+    assert.ok(g.data.captureAnimation.caught);
+    assert.equal(g.data.pendingBattle.evolutionCapture,true);
+    assert.equal(g.data.pendingBattle.replacementUid,undefined);
+    const saved=new Type(g.data,now+100,{random:()=>0});
+    assert.equal(saved.tick(saved.data.switchUntil-1),false);
+    assert.equal(Object.values(saved.data.owned).filter(p=>p.id===133).length,1);
+    const settledAt=advance(saved);
+    const eevee=Object.values(saved.data.owned).filter(p=>p.id===133);
+    assert.deepEqual(eevee.map(p=>p.level),[5,b.foe.level]);
+    assert.equal(eevee[0].uid,existing);
+    assert.equal(saved.panelState(settledAt).collection.find(p=>p.id===133).evolutionCapture,false);
+    assert.ok(!saved.data.journal.some(e=>e.kind==='release'));
+    saved.data.inventory[83]=1;
+    assert.ok(saved.evolve(existing,135,Math.max(settledAt,saved.data.switchUntil)));
+    assert.ok(saved.data.caught[135]);
+    assert.equal(saved.evolutionCaptureNeeded(133),false);
+  });
   test(platform+' replaces exactly one lower-level owned partner only after a successful ball survives reload',()=>{
     const {g,b,uid}=fixture(Type,{foe:19}),weak=g.addPokemon(19,12,'fixture',now);
     const stronger=g.addPokemon(19,24,'fixture',now),registered=g.data.caught[19];
@@ -110,7 +136,7 @@ test('protected individuals and scripted or explicitly reserved catches are neve
     if(protect==='queued-evolution')g.data.pendingActions.push({kind:'evolve',uid:old});
     if(protect==='story')b.storyId='scripted';
     if(protect==='reservation')assert.ok(g.reserveCapture(19,1,now));
-    if(protect==='missing')delete g.data.owned[old];
+    if(protect==='missing'){delete g.data.owned[old];g.data.caught[20]=now;}
     g.random=()=>0;
     assert.equal(g.capture(now),protect==='reservation',protect);
     if(protect==='reservation'){

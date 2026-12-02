@@ -41,7 +41,8 @@ test('switching a transformed Pokemon out and back restores its own appearance a
   const p=battle.readMon(sim.p1.active[0]);assert.equal(p.id,132);assert.equal(p.appearance.speciesId,132);assert.equal(p.appearance.transformed,false);assert.deepEqual(p.moves,[144]);
 });
 test('Substitute persists across turns and reload, and a hit that breaks it changes appearance at impact',()=>{
-  const f=fixture(143,129,[164],[150]),e=action(f,164),t=pacing.actionTiming(e);
+  const f=fixture(143,129,[164],[150]);f.g.data.caught[130]=now;
+  const e=action(f,164),t=pacing.actionTiming(e);
   assert.equal(pacing.appearanceAt(e,'hero',e.at+t.impactAt-1,e.hero).substitute,false);
   assert.equal(pacing.appearanceAt(e,'hero',e.at+t.impactAt,e.hero).substitute,true);
   const saved=new Game(f.g.data,e.at+100);assert.equal(saved.snapshot().hero.appearance.substitute,true);

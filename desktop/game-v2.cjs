@@ -162,9 +162,27 @@ class Game {
   challengeLevelsKnown(id,completed=false){return discovery.known(this,id,completed);}
   registeredThisSeason(id){return !!this.data.caught[id]&&(!this.data.season.resetAt||!!this.data.seasonCaught[id]);}
   canReserveCapture(id){const p=species.get(id);return !!p&&!!this.data.caught[id]&&p.generation<=this.maxGeneration()&&(id===143||wildEligible(p,this.maxGeneration(),100));}
+  evolutionCaptureNeeded(id){
+    const root=species.get(id),generation=this.maxGeneration();
+    if(!root?.evolutions.length||root.eggGroups.includes(15)||!wildEligible(root,generation,100))return false;
+    const prior=species.get(root.preEvolution);
+    // Hatch-only babies do not prevent catching the first wild form of a line.
+    if(prior&&wildEligible(prior,generation,100)&&!prior.eggGroups.includes(15))return false;
+    const targets=p=>[...new Set(p.evolutions.map(e=>e.to))].map(to=>species.get(to)).filter(p=>p&&p.generation<=generation);
+    const owned=new Map();
+    for(const p of Object.values(this.data.owned))owned.set(p.id,(owned.get(p.id)||0)+1);
+    const shortage=(p,forms)=>{
+      if(!forms.length)return this.data.caught[p.id]?0:1;
+      const needed=forms.reduce((sum,form)=>sum+shortage(form,targets(form)),0);
+      // An owned individual can reach one final form, including when its branch is undecided.
+      return Math.max(0,needed-(owned.get(p.id)||0));
+    };
+    const forms=targets(root);
+    return forms.length>0&&shortage(root,forms)>0;
+  }
   captureRequested(id,b){
     return !this.registeredThisSeason(id)||(this.data.captureReservations?.[id]?.remaining||0)>0||
-      b?.foe?.id===id&&this.captureReplacementTarget(b)!==null;
+      b?.foe?.id===id&&this.isOrdinaryWild(b)&&(this.evolutionCaptureNeeded(id)||this.captureReplacementTarget(b)!==null);
   }
   isOrdinaryWild(b){return b?.kind==='wild'&&!b.storyId&&!b.johtoId&&!b.freeChallenge&&!b.allowDuplicateCapture;}
   canReplaceWithCatch(p,foe){
@@ -826,8 +844,12 @@ class Game {
     if(outcome.caught){
       // Persist the rolled result, but keep HP, ownership and rewards unchanged until playback ends.
       this.deferBattle('capture-result',finishedAt);this.data.pendingBattle.serial=this.data.captureAnimation.serial;
-      const replacementUid=this.captureReplacementTarget(b);
-      if(replacementUid!==null)this.data.pendingBattle.replacementUid=replacementUid;
+      if(reservationRevision===undefined&&this.isOrdinaryWild(b)&&this.evolutionCaptureNeeded(b.foe.id)){
+        this.data.pendingBattle.evolutionCapture=true;
+      }else{
+        const replacementUid=this.captureReplacementTarget(b);
+        if(replacementUid!==null)this.data.pendingBattle.replacementUid=replacementUid;
+      }
     }else{
       this.holdUntil(finishedAt);
     }
@@ -838,7 +860,8 @@ class Game {
     if(!b||b.kind!=='wild'||!c?.caught||c.serial!==pending.serial||c.id!==b.foe.id||c.attempt!==b.captureAttempts)return false;
     const replacementUid=pending.replacementUid;
     const replacement=this.isOrdinaryWild(b)&&c.reservationRevision===undefined&&Number.isSafeInteger(replacementUid)&&replacementUid>0;
-    if(this.registeredThisSeason(b.foe.id)&&c.reservationRevision===undefined&&!b.allowDuplicateCapture&&!replacement)return false;
+    const evolutionCapture=this.isOrdinaryWild(b)&&pending.evolutionCapture===true;
+    if(this.registeredThisSeason(b.foe.id)&&c.reservationRevision===undefined&&!b.allowDuplicateCapture&&!replacement&&!evolutionCapture)return false;
     const uid=this.addPokemon(b.foe.id,b.foe.level,'catch',now),p=this.data.owned[uid];
     const reservation=this.data.captureReservations?.[b.foe.id];
     if(reservation&&reservation.revision===c.reservationRevision){if(--reservation.remaining===0)delete this.data.captureReservations[b.foe.id];}
@@ -934,7 +957,7 @@ class Game {
       kantoCaughtCount:this.kantoCaughtCount(),
       encounterBonus:this.encounterBonus(),
       specialEncounters:this.specialEncounters(),
-      collection:db.pokemon.filter(p=>p.generation<=this.maxGeneration()).map(p=>{const owned=roster.filter(m=>m.id===p.id),best=owned.reduce((best,m)=>!best||m.level>best.level||m.level===best.level&&m.xp>best.xp?m:best,null);return {id:p.id,seen:!!this.data.seen[p.id],caught:!!this.data.caught[p.id],seasonCaught:this.registeredThisSeason(p.id),captureReserved:this.data.captureReservations?.[p.id]?.remaining||0,canReserveCapture:this.canReserveCapture(p.id),name:this.data.seen[p.id]?p.name:'???',owned:owned.length>0,count:owned.length,level:best?.level??null,expPercent:best?.expPercent??null,types:this.data.seen[p.id]?view(p.id).types:[],description:this.data.seen[p.id]?p.description:'',acquisition:hints.get(p.id),rarity:rarity(p)};}),
+      collection:db.pokemon.filter(p=>p.generation<=this.maxGeneration()).map(p=>{const owned=roster.filter(m=>m.id===p.id),best=owned.reduce((best,m)=>!best||m.level>best.level||m.level===best.level&&m.xp>best.xp?m:best,null),canReserveCapture=this.canReserveCapture(p.id);return {id:p.id,seen:!!this.data.seen[p.id],caught:!!this.data.caught[p.id],seasonCaught:this.registeredThisSeason(p.id),captureReserved:this.data.captureReservations?.[p.id]?.remaining||0,canReserveCapture,evolutionCapture:canReserveCapture&&this.evolutionCaptureNeeded(p.id),name:this.data.seen[p.id]?p.name:'???',owned:owned.length>0,count:owned.length,level:best?.level??null,expPercent:best?.expPercent??null,types:this.data.seen[p.id]?view(p.id).types:[],description:this.data.seen[p.id]?p.description:'',acquisition:hints.get(p.id),rarity:rarity(p)};}),
       bosses:db.bosses.map((b,i)=>{const revealed=this.trainerRevealed(b);return {...b,revealed,levelsKnown:this.challengeLevelsKnown(b.id,i<8?this.data.badges.includes(b.id):this.data.champion||i-8<this.data.leagueBest),name:revealed?b.name:'???',team:revealed?b.team:[]};}),gymAccess:db.bosses.slice(0,8).map((_,i)=>this.canChallenge(i)),leagueBest:this.data.leagueBest,journal:[...this.data.journal,...(this.data.battleJournal||[])].map(e=>!this.trainerRevealed(db.bosses[7])&&e.kind==='challenge'&&e.text.startsWith(db.bosses[7].name+' 체육관 도전 예약')?{...e,text:e.text.replace(db.bosses[7].name,'???')}:e).sort((a,b)=>b.at-a.at),summary:journal.summary(this.data),inventory:[...(this.data.trainingDevice.fluteObtainedAt?[{id:'poke-flute',name:'포켓몬피리',count:1}]:[]),...(training.has(this)?[{id:'training-device',name:'학습장치',count:1}]:[]),...Object.entries(this.data.inventory).filter(([,n])=>n>0).map(([id,count])=>({id:Number(id),name:db.items.find(i=>i.id===Number(id))?.name||consumables.byId.get(Number(id))?.name,count,...(consumables.byId.has(Number(id))?{description:consumables.byId.get(Number(id)).description,automatic:true}:{})}))]};
   }
 }

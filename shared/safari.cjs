@@ -25,7 +25,7 @@ function walk(game,steps,now){
     const sum=pool.reduce((n,e)=>n+e[1],0);let roll=game.random()*sum,id=pool.at(-1)[0];
     for(const entry of pool){roll-=entry[1];if(roll<0){id=entry[0];break;}}
     const level=Math.max(wildMinimum(species.get(id)),20+Math.min(10,Math.floor(game.random()*11))),entry={id,level,outcome:'observed'};game.data.seen[id] ||= now;
-    if(game.captureRequested(id)){
+    if(game.captureRequested(id)||game.evolutionCaptureNeeded(id)){
       t.balls--;entry.outcome='fled';
       // No HP manipulation or combat: an ordinary ball against a healthy mon.
       if(tryCatch(species.get(id).catchRate,1,1,null,game.random,captureBonus(id,game.data.caught)).caught){

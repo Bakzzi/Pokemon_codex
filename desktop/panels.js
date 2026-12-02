@@ -113,7 +113,7 @@ function renderDex(){
   if(p.caught&&p.canReserveCapture){
     const box=node('section','capture-reservation'),reserve=node('button','',p.captureReserved?'포획 예약 취소':'만나면 포획하기');
     reserve.dataset.captureReserve=p.id;reserve.setAttribute('aria-pressed',String(!!p.captureReserved));reserve.onclick=()=>window.buddy.action(p.captureReserved?'capture-cancel':'capture-reserve',p.id);
-    box.append(reserve,node('p','muted','만나면 자동으로 포획을 시도해요.'));root.append(box);
+    box.append(reserve,node('p','muted',p.evolutionCapture?'미등록 최종진화체를 위해 자동으로 포획을 시도해요.':'만나면 자동으로 포획을 시도해요.'));root.append(box);
   }
   if(!p.owned){
     if(p.caught)root.append(node('p','muted','도감 기록은 남아 있어요. '+(p.seasonCaught?'이번 시즌에 등록한 종이에요.':p.acquisition.wildAllowed?'이번 시즌에는 다시 포획할 수 있어요.':'위 획득 경로로 동료를 다시 얻을 수 있어요.')));

@@ -90,6 +90,17 @@ test('safari takes lock actions only while unlocked foreground adventure rests',
 test('safari consumes exactly one capture reservation and observes already registered species afterwards',()=>{
   const {g,p}=depart();p.catchUp({steps:0,usageActive:true,usageMillis:100000},now);const s=g.data.mobileStory.safari.trip;assert.equal(s.balls,29);p.catchUp({steps:0,usageActive:true,usageMillis:200000},now);assert.equal(s.balls,29);assert.ok(g.reserveCapture(32,1,now));p.catchUp({steps:0,usageActive:true,usageMillis:300000},now);assert.equal(s.balls,28);assert.equal(g.data.captureReservations[32],undefined);p.catchUp({steps:0,usageActive:true,usageMillis:400000},now);assert.equal(s.balls,28);assert.equal(s.caught.length,2);assert.equal(Object.values(g.data.owned).filter(p=>p.id===32).length,2);
 });
+test('safari catches a registered basic form once when the evolution line has no remaining partner',()=>{
+  const {g,p}=depart();
+  const previous=g.addPokemon(32,10,'fixture',now);
+  delete g.data.owned[previous];
+  p.catchUp({usageActive:true,usageMillis:200000},now);
+  const trip=g.data.mobileStory.safari.trip;
+  assert.deepEqual(trip.encounters.map(e=>e.outcome),['caught','observed']);
+  assert.equal(trip.balls,29);
+  assert.equal(g.data.captureReservations[32],undefined);
+  assert.equal(g.evolutionCaptureNeeded(32),false);
+});
 test('safari lock cursor, catches and remaining balls survive reload without replay',()=>{
   const {g,p}=depart();p.catchUp({steps:0,usageActive:true,usageMillis:680000},now);const stored=structuredClone(g.data),mobile=p.checkpoint(),loaded=new Adventure(stored,now+1000,{random:()=>0}),q=new Progression(loaded,mobile);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:680000},now+1000),0);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:700000},now+1000),1);assert.equal(loaded.data.mobileStory.safari.trip.steps,350);assert.equal(loaded.data.mobileStory.safari.trip.caught.length,1);assert.equal(loaded.data.mobileStory.safari.trip.balls,29);
 });
