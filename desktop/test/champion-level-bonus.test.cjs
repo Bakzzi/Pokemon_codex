@@ -18,7 +18,7 @@ test('the four selected Pokemon must all strictly exceed 70, 80 or 90 to multipl
 });
 
 test('low-level reserves do not lower the bonus until selected; selected fainted or boarded Pokemon still count',()=>{
-  const g=fixture(91),reserve=g.addPokemon(133,5,'catch',now),sibling=g.addPokemon(25,70,'hatch',now);
+  const g=fixture(91),reserve=g.addPokemon(133,5,'catch',now),sibling=g.addPokemon(25,70,'fixture',now);
   assert.equal(g.encounterBonus().rareMultiplier,7.5);assert.ok(g.setSlot(0,reserve,now));assert.equal(g.encounterBonus().minimumLevel,5);
   g.data.daycare={parents:[reserve,1]};assert.equal(g.encounterBonus().rareMultiplier,1.5);g.data.daycare=null;
   assert.ok(g.setSlot(0,1,now));assert.equal(g.encounterBonus().rareMultiplier,7.5);
@@ -27,7 +27,7 @@ test('low-level reserves do not lower the bonus until selected; selected fainted
 });
 
 test('the bonus is recomputed from occupied slots after reload, including a partial party',()=>{
-  let g=fixture(81);const reserve=g.addPokemon(133,5,'hatch',now),before=structuredClone(g.data);
+  let g=fixture(81);const reserve=g.addPokemon(133,5,'fixture',now),before=structuredClone(g.data);
   g=new Game(g.data,now+1);assert.equal(g.encounterBonus().rareMultiplier,6);assert.deepEqual(g.data.owned,before.owned);assert.deepEqual(g.data.slots,before.slots);
   assert.ok(g.setSlot(0,reserve,now+1));g=new Game(g.data,now+2);assert.equal(g.encounterBonus().rareMultiplier,1.5);
   g.data.slots=g.data.slots.slice(0,3);assert.equal(g.encounterBonus().minimumLevel,5);assert.equal(g.encounterBonus().rareMultiplier,1.5);

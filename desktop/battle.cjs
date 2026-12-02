@@ -181,6 +181,29 @@ function bestPartner(game,b){
   }
   return next;
 }
+function recommendedParty(game,owned,team){
+  const opponents=team.map(p=>combatant(p.id,p.level,p.moves));
+  const candidates=owned.map(p=>{
+    const member=game.memberCombatant(p);
+    return {uid:p.uid,scores:opponents.map(foe=>matchupScore(member,foe))};
+  });
+  const coverage=team.map(()=>[0,0]),party=[];
+  while(candidates.length&&party.length<6){
+    let bestIndex=0,bestScore=-Infinity;
+    for(const [i,candidate] of candidates.entries()){
+      const value=candidate.scores.reduce((sum,s,j)=>{
+        const [first,second]=coverage[j];
+        return sum+Math.max(0,s-first)+.25*Math.max(0,Math.min(s,first)-second)+.01*s;
+      },0);
+      if(value>bestScore){bestScore=value;bestIndex=i;}
+    }
+    const [pick]=candidates.splice(bestIndex,1);party.push(pick.uid);
+    for(const [j,s] of pick.scores.entries()){
+      const [first,second]=coverage[j];coverage[j]=[Math.max(first,s),Math.max(second,Math.min(first,s))];
+    }
+  }
+  return party;
+}
 function choose(sim,side,preferred,allowSwitch,eligible,prepareCapture){
   const mon=side.active[0];
   if(side.activeRequest?.forceSwitch){
@@ -428,4 +451,4 @@ function tryCatch(rate,hp,maxHp,status,random=Math.random,bonus=0){
   while(checks<4&&Math.floor(random()*65536)<threshold)checks++;
   return {caught:checks===4,shakes:Math.min(checks,3),a};
 }
-module.exports={protocol,protocolLines,bestPartner,matchupScore,combatant,abilityFor,step,canSwitch,switchWait,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};
+module.exports={protocol,protocolLines,bestPartner,recommendedParty,matchupScore,combatant,abilityFor,step,canSwitch,switchWait,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};

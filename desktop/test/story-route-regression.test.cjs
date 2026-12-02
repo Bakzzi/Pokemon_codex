@@ -44,13 +44,13 @@ for(const Type of [Adventure,Mobile]){
   at=Math.max(at,g.nextTick,g.data.switchUntil);assert.ok(g.challenge('j-k-snorlax',at));pages(g,at);assert.equal(W.checkpoint(g).canPass,false);g.data.battle.foe.hp=0;g.defeatOpponent(at);
   pages(g,at);assert.ok(W.checkpoint(g).canPass);
   const account=structuredClone(g.data.mapTravel);at=travel(g,'j-k-diglett',Math.max(at,g.nextTick,g.data.switchUntil));
-  assert.equal(g.data.johtoWorld.location,'j-k-diglett');if(account)assert.equal(g.data.mapTravel.bank,account.bank+2000); // fixture supplies one step batch; entry itself is free.
+  assert.equal(g.data.johtoWorld.location,'j-k-diglett');if(account)assert.equal(g.data.mapTravel.bank,account.bank+6000); // fixture supplies one step batch; entry itself is free.
  });
  test(platform+': old itineraries are rechecked after the active battle without losing progress or movement balances',()=>{
   let g=fixture(Type,'j-k-route-11',['j-ship']);const s=g.data.johtoWorld,to={...W.byId.get('j-k-diglett').point};
   s.revision=1;s.roadProgress={location:s.location,required:17,completed:8};
   s.journey={mode:Type===Mobile?'steps':undefined,destination:'j-k-diglett',position:to,name:'fixture',segments:[{location:s.location,path:[to]},{location:'j-k-diglett',path:[to],arrival:true}],index:Type===Mobile?1:0,bankCells:2,bankLeg:true};
-  g.data.mapTravel={observed:7000,credit:301,bank:4700};g.newWild(now);const encounter=structuredClone(g.data.battle),progress=structuredClone(s.roadProgress),account=structuredClone(g.data.mapTravel);
+  g.data.mapTravel={cellCost:6000,observed:7000,credit:301,bank:4700};g.newWild(now);const encounter=structuredClone(g.data.battle),progress=structuredClone(s.roadProgress),account=structuredClone(g.data.mapTravel);
   g=new Type(structuredClone(g.data),now+1,{random:()=>.7});assert.ok(g.data.johtoWorld.journey.revalidate);assert.equal(g.advanceTravel(now+10000),false);assert.deepEqual(g.data.battle,encounter);
   g.data.battle=null;g.data.animation=null;g.nextTick=now;g.data.switchUntil=0;assert.ok(g.advanceTravel(now+10000));
   assert.deepEqual(g.data.johtoWorld.roadProgress,progress);assert.deepEqual(g.data.mapTravel,account);assert.equal(g.data.johtoWorld.journey.blocked.checkpoint,'j-k-diglett');

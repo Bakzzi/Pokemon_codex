@@ -143,7 +143,7 @@ test('breeding rejects incompatible genders, groups, babies, legendaries and loc
   const g=new Game({},now);g.data.owned[1].gender='male';g.data.owned[4].gender='male';
   assert.equal(nursery.predict(g,[1,4]).compatible,false);
   g.data.owned[4].gender='female';assert.equal(nursery.predict(g,[1,4]).compatible,true);
-  const ditto=g.addPokemon(132,5,'catch',now),legend=g.addPokemon(150,50,'catch',now),ditto2=g.addPokemon(132,5,'hatch',now);
+  const ditto=g.addPokemon(132,5,'catch',now),legend=g.addPokemon(150,50,'catch',now),ditto2=g.addPokemon(132,5,'fixture',now);
   assert.equal(nursery.predict(g,[ditto,ditto2]).compatible,false);assert.equal(nursery.predict(g,[legend,ditto]).compatible,false);
   assert.equal(nursery.predict(g,[25,ditto]).compatible,false);
   g.data.champion=true;assert.equal(nursery.predict(g,[25,ditto]).compatible,false);assert.ok(g.unlockJohto(now,travelSpecies(g)));assert.deepEqual(nursery.predict(g,[25,ditto]).offspring.map(p=>p.id),[172]);

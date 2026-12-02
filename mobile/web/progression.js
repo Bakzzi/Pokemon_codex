@@ -65,10 +65,8 @@
     }
     claimMovementFixReward(now){
       if(this.game.platform!=='mobile'||this.movementFixRewardClaimed||!Number.isSafeInteger(now)||now<0)return false;
-      const distance=this.game.data.mapTravel ||= {credit:0,bank:0};
-      const bank=Number.isSafeInteger(distance.bank)&&distance.bank>=0?distance.bank:0;
       // The resource and its receipt are persisted in the same atomic save.
-      distance.bank=Math.min(Number.MAX_SAFE_INTEGER,bank+2000);
+      this.game.grantMovementResource();
       this.movementFixRewardClaimed=true;this.dirty=true;
       this.game.log('업데이트 보상으로 이동 자원 1개를 받았다!','item',null,now);return true;
     }

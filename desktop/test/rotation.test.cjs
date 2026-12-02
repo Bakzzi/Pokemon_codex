@@ -21,7 +21,7 @@ function advance(g){const at=Math.max(now,g.nextTick,g.data.switchUntil);assert.
 
 test('rotation starts at a 5-level gap, uses only selected slots and costs no work or XP',()=>{
   const g=new Game({},now,{random:()=>.73});levels(g,{1:11,4:14,7:10,25:12});g.data.activeId=4;
-  const outside=g.addPokemon(133,1,'hatch',now),slots=[...g.data.slots];
+  const outside=g.addPokemon(133,1,'fixture',now),slots=[...g.data.slots];
   assert.equal(g.tick(now),false);assert.equal(g.data.activeId,4); // gap 4
   levels(g,{7:9});const owned=structuredClone(g.data.owned);
   assert.equal(g.tick(now+1),true);assert.equal(g.data.activeId,7);assert.notEqual(g.data.activeId,outside);
@@ -75,7 +75,7 @@ test('wild fainting selects the lowest living slot and preserves opponent, PP an
 
 test('faint replacements ignore fainted, boarded and unselected Pokemon, including former battle participants',()=>{
   const {g,b}=fixture();b.party[7].hp=0;g.data.daycare={parents:[25]};
-  const outside=g.addPokemon(133,1,'hatch',now);b.party[outside]=g.memberCombatant(g.data.owned[outside]);
+  const outside=g.addPokemon(133,1,'fixture',now);b.party[outside]=g.memberCombatant(g.data.owned[outside]);
   assert.ok(g.tick(now));advance(g);advance(g);assert.equal(g.data.activeId,1);assert.equal(b.pendingSwitch,1);
   advance(g);assert.equal(g.data.activeId,1);assert.ok(!g.data.slots.includes(outside));
 });
@@ -89,7 +89,7 @@ test('trainer fainting picks a favorable survivor rather than the lowest level',
 
 test('only defeat of all available picked slots ends a battle; unselected reserves cannot rescue it',()=>{
   for(const trainer of [false,true]){
-    const g=new Game({},now,{random:()=>.73}),outside=g.addPokemon(133,1,'hatch',now);
+    const g=new Game({},now,{random:()=>.73}),outside=g.addPokemon(133,1,'fixture',now);
     if(trainer)g.challenge(0,now);else g.newWild(now);
     for(const p of Object.values(g.data.battle.party))p.hp=0;
     g.data.battle.party[outside]=g.memberCombatant(g.data.owned[outside]);

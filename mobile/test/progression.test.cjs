@@ -77,26 +77,26 @@ function mobileWallet(saved={},at=now){
  g.requestAction('story-travel',false,at);
  return g;
 }
-test('one unreserved movement resource converts atomically to 20 actions and preserves partial distance',()=>{
- const g=mobileWallet();g.data.mapTravel={bank:4126,credit:200};
+test('one unreserved movement resource converts atomically to 10 actions and preserves partial distance',()=>{
+ const g=mobileWallet();g.data.mapTravel={bank:12126,credit:200};
  g.data.kantoWorld.journey={bankCells:1};
  assert.equal(g.actionWallet().available,1);assert.ok(g.requestAction('travel-actions',null,now));
- assert.equal(g.data.mapTravel.bank,2126);assert.equal(g.data.mapTravel.credit,200);assert.equal(g.actionWallet().remaining,20);
- assert.equal(g.requestAction('travel-actions',null,now),false);assert.equal(g.data.mapTravel.bank,2126);
+ assert.equal(g.data.mapTravel.bank,6126);assert.equal(g.data.mapTravel.credit,200);assert.equal(g.actionWallet().remaining,10);
+ assert.equal(g.requestAction('travel-actions',null,now),false);assert.equal(g.data.mapTravel.bank,6126);
  g.data.kantoWorld.journey=null;g.data.pendingActions=[{kind:'travel',useBank:true}];
  assert.equal(g.requestAction('travel-actions',null,now),false);
  g.data.pendingActions=[];assert.ok(g.requestAction('travel-actions',null,now));
- assert.equal(g.data.mapTravel.bank,126);assert.equal(g.actionWallet().remaining,40);
+ assert.equal(g.data.mapTravel.bank,126);assert.equal(g.actionWallet().remaining,20);
 });
 test('free actions spend real turns while visible, survive a saved pause and leave usage time unspent',()=>{
- let g=mobileWallet();g.data.mapTravel={bank:2000,credit:0};assert.ok(g.requestAction('travel-actions',null,now));
+ let g=mobileWallet();g.data.mapTravel={bank:6000,credit:0};assert.ok(g.requestAction('travel-actions',null,now));
  let p=new Progression(g);p.resume(now);let t=now;
- for(let i=0;i<20&&g.actionWallet().remaining===20;i++){t+=4500;p.live(t);}
- assert.equal(g.actionWallet().remaining,19);assert.ok(g.data.battle);
- p.pause(t);const saved=g.data;assert.equal(p.catchUp({usageMillis:0,usageActive:true},t+2000),0);assert.equal(g.actionWallet().remaining,19);
+ for(let i=0;i<20&&g.actionWallet().remaining===10;i++){t+=4500;p.live(t);}
+ assert.equal(g.actionWallet().remaining,9);assert.ok(g.data.battle);
+ p.pause(t);const saved=g.data;assert.equal(p.catchUp({usageMillis:0,usageActive:true},t+2000),0);assert.equal(g.actionWallet().remaining,9);
  t+=10000;g=mobileWallet(structuredClone(saved),t);p=new Progression(g,p.checkpoint());p.resume(t);
  g.dialogue('test','NPC',null,['Choose'],'test',t);g.presentation().awaitChoice=true;
- assert.equal(p.live(t+20000),false);assert.equal(g.actionWallet().remaining,19);
+ assert.equal(p.live(t+20000),false);assert.equal(g.actionWallet().remaining,9);
  g.data.mobileStory.scene=null;
  for(let i=0;i<150&&g.actionWallet().remaining>0;i++){t+=4500;p.live(t);}
  assert.equal(g.actionWallet().remaining,0);assert.equal(p.usageConsumed,0);assert.equal(g.data.mapTravel.bank,0);

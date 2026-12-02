@@ -16,11 +16,11 @@ for(const [name,Type]of [['PC',PC],['Android',Android]]){
   g.data.kantoStory.cleared={'k-fossil-choice':before,'k-bill':before,'k-npc-pewtergym-1':before};g.data.kantoStory.fossil=138;g.data.kantoStory.items={'ss-ticket':1,'fishing-rod':1};g.data.kantoStory.roads={'route-12':before};
   g.data.johto={revision:2,cleared:{'j-red':before},items:{'gs-ball':before},rivals:{},champion:true};
   g.data.pendingChallenge={index:'j-shrine',queuedAt:before};g.data.challengeSeen={'rival-brock':before};
-  g.data.mapTravel={observed:7000,bank:1234,credit:987,dailyAt:before-5000};g.addPokemon(143,60,'catch',before);
+  g.data.mapTravel={cellCost:6000,observed:7000,bank:1234,credit:987,dailyAt:before-5000};g.addPokemon(143,60,'catch',before);
   const saved=copy(g.data),cold=new Type(saved,after,{random:()=>.7});g.resetSeason(after);
   const warm=new Type(copy(g.data),after,{random:()=>.7});
   assert.deepEqual(progress(cold),progress(warm));assert.deepEqual(cold.data.caught,g.data.caught);
-  assert.deepEqual(cold.data.mapTravel,{observed:7000,bank:2221,credit:0,dailyAt:before-5000});
+  assert.deepEqual(cold.data.mapTravel,{cellCost:6000,observed:7000,bank:2221,credit:0,dailyAt:before-5000});
   assert.deepEqual(Object.values(cold.data.owned).map(p=>[p.id,p.level]),[[25,5]]);
   assert.equal(cold.data.pendingChallenge,null);assert.deepEqual(cold.data.kantoStory.cleared,{});assert.equal(cold.data.kantoStory.fossil,null);
   const again=new Type(copy(cold.data),after+1,{random:()=>.7});assert.deepEqual(progress(again),progress(cold));

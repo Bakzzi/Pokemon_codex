@@ -10,6 +10,7 @@ const mansion=require('./mansion.cjs');
 const trainerDialogue=require('./trainer-dialogue.cjs');
 const discovery=require('./challenge-discovery.cjs');
 const world=require('./kanto-world.cjs');
+const steps=require('./step-travel.cjs');
 const {species}=require('../desktop/pokemon.cjs');
 const {encounters,byId:rivals,champion}=require('./rivals.cjs');
 const rival=encounters[0];
@@ -17,7 +18,7 @@ const wildExclusions=[131,...safari.pool.map(([id])=>id)];
 const oakIntro=[
   '반갑다! 나는 포켓몬을 연구하는 오박사란다. 작은 모험에 온 걸 환영한다!',
   '이 피카츄가 네 첫 동료란다. 함께 포켓몬을 만나고, 잡고, 키워 보렴.',
-  '폰을 사용하는 동안 20초마다 동료와 모험한단다. 터치 기록을 켜면 터치 1,000회마다 타운맵에서 한 칸 이동할 수 있지.',
+  '폰을 사용하는 동안 20초마다 동료와 모험한단다. 터치 기록을 켜면 터치 3,000회마다 타운맵에서 한 칸 이동할 수 있지.',
   '도감에서 동료를 살펴보고, 타운맵에서 다음 모험을 찾아보렴. 물건은 가방에 있단다.'
 ];
 const oakClose=['첫 배틀은 어땠니? 이기든 지든 동료와 함께 배우면 된단다. 피카츄는 회복해 두었단다.','이제 너희의 모험이 시작이다! 새로 만난 동료와 모험 기록도 가끔 살펴보렴.'];
@@ -29,6 +30,7 @@ class Adventure extends Engine{
     // Later constructor layers must restore the new season, not the expired input.
     if(this.seasonResetOnLoad)saved=this.data;
     this.platform=options.platform||'mobile';
+    steps.migrateAccount(this);
     if(!this.data.mobileStory){
       // Any pre-existing game is a migration, including one at the first level.
       const existing=Object.keys(saved).length>0;
@@ -96,8 +98,12 @@ class Adventure extends Engine{
   passCheckpoint(id,now){return world.pass(this,id,now);}
   advanceTravel(now){return world.active(this)&&world.advance(this,now);}
   onWildEnd(b,now){if(world.active(this))world.encounterEnded(this,b);}
-  recordTravelTouches(total){return require('./step-travel.cjs').observe(this,total);}
-  actionWallet(){return require('./step-travel.cjs').actionWallet(this);}
+  recordTravelTouches(total){return steps.observe(this,total);}
+  actionWallet(){return steps.actionWallet(this);}
+  grantMovementResource(){
+    const a=this.data.mapTravel||={credit:0,bank:0,cellCost:steps.cost};
+    a.bank=Math.min(Number.MAX_SAFE_INTEGER,(Number.isSafeInteger(a.bank)&&a.bank>=0?a.bank:0)+steps.cost);
+  }
   requestAction(kind,value,now=Date.now()){
     if(kind==='travel-actions')return require('./step-travel.cjs').exchangeForActions(this,now);
     if(kind==='travel-bank'){

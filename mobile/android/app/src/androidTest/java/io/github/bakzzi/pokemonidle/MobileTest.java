@@ -173,15 +173,15 @@ public final class MobileTest extends Instrumentation {
                 touches.edit().putLong("total",0).commit();
                 js("game=new MobileCore.Adventure(new MobileCore.Game({},Date.now()).data);game.data.mobileStory.onboarding='done';game.data.mobileStory.scene=null;game.nextTick=0;game.data.switchUntil=0;refreshNative();globalThis.usageBefore=nativeState.usageMillis+3600000;progression=new MobileProgression(game,{usageConsumed:usageBefore});progression.resume(Date.now());active=true;catchingUp=false;save();publish()");
                 require("true".equals(js("globalThis.mapBefore=JSON.stringify(game.panelState().kantoWorld.position);game.requestAction('travel',{location:'route-1',position:{x:44,y:92}},Date.now())")),"Map journey was not accepted");
-                touches.edit().putLong("total",999).commit();Thread.sleep(750);
-                require("true".equals(js("JSON.stringify(game.panelState().kantoWorld.position)===mapBefore&&game.panelState().kantoWorld.touchProgress.completed===999")),"Map moved before 1000 touches");
-                touches.edit().putLong("total",1000).commit();
+                touches.edit().putLong("total",2999).commit();Thread.sleep(750);
+                require("true".equals(js("JSON.stringify(game.panelState().kantoWorld.position)===mapBefore&&game.panelState().kantoWorld.touchProgress.completed===2999")),"Map moved before 3000 touches");
+                touches.edit().putLong("total",3000).commit();
                 long end=SystemClock.elapsedRealtime()+10000;
                 while(!"true".equals(js("JSON.stringify(game.panelState().kantoWorld.position)!==mapBefore"))&&SystemClock.elapsedRealtime()<end)Thread.sleep(100);
-                require("true".equals(js("game.panelState().kantoWorld.position.x===44&&game.panelState().kantoWorld.position.y===92&&game.data.mapTravel.credit===0")),"1000 touches did not move exactly one map cell");
+                require("true".equals(js("game.panelState().kantoWorld.position.x===44&&game.panelState().kantoWorld.position.y===92&&game.data.mapTravel.credit===0")),"3000 touches did not move exactly one map cell");
                 require("true".equals(js("game.data.battle===null&&progression.usageConsumed===usageBefore")),"Touch distance changed battle progress");
                 Thread.sleep(850);
-                require("true".equals(js("game.data.mapTravel.touchesObserved===1000&&game.data.mapTravel.bank===0")),"Same native count was paid again");
+                require("true".equals(js("game.data.mapTravel.touchesObserved===3000&&game.data.mapTravel.bank===0")),"Same native count was paid again");
                 result.putInt("foregroundMovementChecks",5);result.putString("result","passed");finish(Activity.RESULT_OK,result);return;
             }
             if("lock-adventure".equals(arguments.getString("mode"))){

@@ -9,7 +9,7 @@ function win(g){for(let i=0;i<12&&g.data.battle?.kind==='trainer';i++){pages(g);
 function finishJourney(g){
  for(let i=0;i<200&&g.data.kantoWorld.journey;i++){
   const w=g.data.kantoWorld;
-  if(g.platform==='mobile'){if(!Number.isSafeInteger(g.data.mapTravel?.touchesObserved))g.recordTravelTouches(0);g.recordTravelTouches(g.data.mapTravel.touchesObserved+1000);}
+  if(g.platform==='mobile'){if(!Number.isSafeInteger(g.data.mapTravel?.touchesObserved))g.recordTravelTouches(0);g.recordTravelTouches(g.data.mapTravel.touchesObserved+3000);}
   else for(let j=0;j<20;j++)g.onWildEnd({kind:'wild',location:w.location},clock(g));
   if(!g.controlTick(clock(g))){const id=g.movementTrainerNode();assert.ok(id,'travel must advance or meet a trainer');g.data.workTokens=250;assert.ok(g.startAutomaticTrainer(id,clock(g)));win(g);}
  }

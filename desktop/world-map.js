@@ -69,7 +69,7 @@
   const to=choicePoint||currentMap().points[p.id],here=world.position,atChoice=p.current&&to.x===here.x&&to.y===here.y;
   travelButton.hidden=!world.active||world.manualTravel===false||atChoice;
   travelButton.textContent='이곳으로 이동';
-  note.textContent=state.challengeReadOnly?'이전 모험은 모험 기록에서 볼 수 있어요.':world.pending?'진행 중인 배틀이 끝나면 이동해요.':world.journey?world.journey.name+'로 모험 중 · '+(world.travelMode==='touches'?'터치 1,000회마다 한 칸 이동해요.':'지나치는 도로의 풀숲에서 야생 포켓몬을 만날 수 있어요!'):world.walk?'레드가 길을 따라 이동하고 있어요.':'지나치는 도로의 풀숲에서 야생 포켓몬을 만날 수 있어요!';
+  note.textContent=state.challengeReadOnly?'이전 모험은 모험 기록에서 볼 수 있어요.':world.pending?'진행 중인 배틀이 끝나면 이동해요.':world.journey?world.journey.name+'로 모험 중 · '+(world.travelMode==='touches'?'터치 3,000회마다 한 칸 이동해요.':'지나치는 도로의 풀숲에서 야생 포켓몬을 만날 수 있어요!'):world.walk?'레드가 길을 따라 이동하고 있어요.':'지나치는 도로의 풀숲에서 야생 포켓몬을 만날 수 있어요!';
   if(p.current&&!state.johto?.active&&!state.challengeReadOnly&&!world.pending&&!world.journey&&!world.walk&&state.kantoStory?.placeSummary)note.textContent=state.kantoStory.placeSummary;
   movement.hidden=!world.movement||!world.active;
   const automatic=world.storyTravel;autoTravel.hidden=!world.active||!automatic?.available;

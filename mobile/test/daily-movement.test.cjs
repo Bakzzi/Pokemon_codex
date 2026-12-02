@@ -29,7 +29,7 @@ function makeStationaryGame() {
 
 test('old timed movement rewards stay dormant after upgrade and reload', () => {
   const game = makeStationaryGame();
-  const account = { touchesObserved: 1000, credit: 0, bank: 2345, dailyAt: now };
+  const account = { cellCost: 6000, touchesObserved: 1000, credit: 0, bank: 2345, dailyAt: now };
   game.data.mapTravel = { ...account };
   const mobile = new Progression(game);
   const at = now + hoursSinceSave;
@@ -51,16 +51,16 @@ test('idle touches still fund explicit banked movement', () => {
   const mobile = new Progression(game);
   mobile.resume(now);
   mobile.observe({ touches: 0 });
-  mobile.observe({ touches: 1000 });
-  assert.equal(game.data.mapTravel.bank, 2000);
+  mobile.observe({ touches: 3000 });
+  assert.equal(game.data.mapTravel.bank, 6000);
   const start = plain(game.panelState(now).kantoWorld.position);
   game.data.kantoWorld.position = { ...start };
   assert.ok(game.requestAction('travel', { location: 'route-1', position: { x: 44, y: 92 } }, now));
   const at = now + hoursSinceSave;
-  const status = { touches: 1000, usageActive: true, usageMillis: 0 };
+  const status = { touches: 3000, usageActive: true, usageMillis: 0 };
   mobile.catchUp(status, at, 0);
   assert.deepEqual(plain(game.data.kantoWorld.position), start);
-  assert.equal(game.data.mapTravel.bank, 2000);
+  assert.equal(game.data.mapTravel.bank, 6000);
   assert.ok(game.requestAction('travel-bank', undefined, at));
   mobile.catchUp(status, at, 0);
   assert.equal(game.data.mapTravel.bank, 0);

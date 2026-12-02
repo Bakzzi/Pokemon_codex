@@ -23,20 +23,20 @@ test('home exchanges one resource, saves the free actions and disables the butto
  assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 0회');
  assert.equal(f.run("$('exchange-actions').disabled"),false);
  f.run("$('exchange-actions').onclick();$('exchange-actions').onclick()");
- assert.equal(f.stored().game.mapTravel.bank,0);assert.equal(f.stored().game.mapTravel.bonusActions,20);
+ assert.equal(f.stored().game.mapTravel.bank,0);assert.equal(f.stored().game.mapTravel.bonusActions,10);
  assert.equal(f.run("$('exchange-actions').disabled"),true);
- f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 20회');
+ f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 10회');
 });
 test('time earned during a story challenge and movement exchange share one live and restored balance',()=>{
  const f=fixture();f.start();
  assert.ok(f.run("game.data.kantoWorld.location='route-22';game.challenge('rival-brock',Date.now())"));
  f.status.usageMillis=120000;f.tick();
  assert.equal(f.snapshot().mobile.usageConsumed,0);assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 6회');
- f.run("$('exchange-actions').onclick()");assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 26회');
- f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 26회');
- f.status.usageMillis=140000;f.tick();assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 27회');
- f.status.usageBonusActions=1;f.tick();assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 28회');
- f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 28회');
+ f.run("$('exchange-actions').onclick()");assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 16회');
+ f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 16회');
+ f.status.usageMillis=140000;f.tick();assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 17회');
+ f.status.usageBonusActions=1;f.tick();assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 18회');
+ f.run('mobileLifecycle(true,true)');assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 18회');
 });
 test('the touch guide opens from the home card and confirms actual service state after returning',()=>{
  const f=fixture();f.start();assert.equal(f.run("$('touch-status').textContent"),'터치 기록 · 꺼짐');
@@ -80,13 +80,13 @@ test('parked app displays and banks touches without granting battles or experien
   const after=f.snapshot().game;assert.equal(after.mapTravel.bank,before.mapTravel.bank+50000);assert.deepEqual({...after,mapTravel:null},{...before,mapTravel:null});assert.equal(f.snapshot().mobile.consumed,0);assert.equal(f.snapshot().mobile.usageConsumed,0);
 });
 test('opening the app grants one movement compensation and preserves its receipt through reload and full reset',()=>{
- const f=fixture();f.start();let s=f.stored();assert.equal(s.game.mapTravel.bank,2000);assert.equal(s.mobile.movementFixRewardClaimed,true);assert.equal(f.run('notice'),'업데이트 보상으로 이동 자원 1개를 받았어요.');
- f.start();f.run('mobileLifecycle(true,true)');s=f.stored();assert.equal(s.game.mapTravel.bank,2000);assert.equal(s.game.journal.filter(e=>e.text==='업데이트 보상으로 이동 자원 1개를 받았다!').length,1);
+ const f=fixture();f.start();let s=f.stored();assert.equal(s.game.mapTravel.bank,6000);assert.equal(s.mobile.movementFixRewardClaimed,true);assert.equal(f.run('notice'),'업데이트 보상으로 이동 자원 1개를 받았어요.');
+ f.start();f.run('mobileLifecycle(true,true)');s=f.stored();assert.equal(s.game.mapTravel.bank,6000);assert.equal(s.game.journal.filter(e=>e.text==='업데이트 보상으로 이동 자원 1개를 받았다!').length,1);
  f.run('$("reset-open").onclick();$("reset-accept").onclick();');f.start();f.run('mobileLifecycle(true,true)');s=f.snapshot();assert.equal(s.mobile.movementFixRewardClaimed,true);assert.equal(s.game.mapTravel.bank,0);assert.equal(s.game.journal.some(e=>e.text==='업데이트 보상으로 이동 자원 1개를 받았다!'),false);
 });
 test('a failed compensation save cannot persist either half of the grant and retry pays exactly once',()=>{
  const f=fixture();f.setSaveOk(false);f.start();assert.equal(f.snapshot().fatal,true);assert.equal(f.stored().mobile.movementFixRewardClaimed,undefined);assert.equal(f.stored().game.mapTravel,undefined);
- f.setSaveOk(true);f.run('fatal=false;mobileLifecycle(true,true)');assert.equal(f.stored().game.mapTravel.bank,2000);assert.equal(f.stored().mobile.movementFixRewardClaimed,true);f.run('mobileLifecycle(true,true)');assert.equal(f.stored().game.mapTravel.bank,2000);
+ f.setSaveOk(true);f.run('fatal=false;mobileLifecycle(true,true)');assert.equal(f.stored().game.mapTravel.bank,6000);assert.equal(f.stored().mobile.movementFixRewardClaimed,true);f.run('mobileLifecycle(true,true)');assert.equal(f.stored().game.mapTravel.bank,6000);
 });
 for(const kind of ['wild','trainer','capture'])test('save and install immediately during '+kind+' without waiting for the battle or animation',()=>{
   const f=fixture();f.start();f.run(kind==='trainer'?"game.data.kantoWorld.location='route-22';game.challenge('rival-brock',Date.now())":'game.newWild(Date.now())');

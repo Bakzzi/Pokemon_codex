@@ -140,10 +140,10 @@ test('every Johto species has an obtainable path, with starter/baby/special evol
  assert.equal(panel.collection.find(p=>p.id===249).acquisition.routes[0].minimumLevel,50);
 });
 
-test('regional travel needs no second tutorial or starter selection; optional starter gifts cannot duplicate or fill slots',()=>{
+test('regional travel needs no second tutorial or starter selection; optional starter gifts fill vacancies once',()=>{
  const g=fixture();idle(g);assert.equal(g.presentation(),null);assert.equal(g.canChallenge('j-arrival'),false);assert.ok(g.canChallenge(towerTraining[0]));
  visit(g,'j-partner-155');assert.ok(g.challenge('j-partner-155',now));assert.equal(g.presentation(),null);assert.equal(g.challenge('j-partner-155',now),false);
- assert.equal(Object.values(g.data.owned).filter(p=>p.id===155).length,1);assert.deepEqual(g.data.slots,[25,null,null,null,null,null]);assert.equal(g.canChallenge('j-partner-152'),false);
+ assert.equal(Object.values(g.data.owned).filter(p=>p.id===155).length,1);assert.deepEqual(g.data.slots,[25,155,null,null,null,null]);assert.equal(g.canChallenge('j-partner-152'),false);
  clear(g,['j-bugsy']);assert.equal(g.canChallenge('j-partner-152'),true);
 });
 

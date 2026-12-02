@@ -62,9 +62,23 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   }
   return super.advanceScene(key,now);
  }
- endChallenge(won,now){if(!won)actions.rememberLoss(this,this.data.battle);return super.endChallenge(won,now);}
+ endChallenge(won,now){
+  const b=this.data.battle;
+  if(!won){
+   actions.rememberLoss(this,b);
+   const id=b?.storyId??b?.bossIndex;
+   if(b&&!b.drawn&&!b.assistDefeatRecorded&&!this.abandoningChallenge&&this.challengeAssistBoss(id)){
+    const counts=this.data.challengeDefeats||={};
+    counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
+    b.assistDefeatRecorded=true;
+   }
+  }
+  return super.endChallenge(won,now);
+ }
  abandon(now=Date.now()){
-  const battle=this.data.battle,ok=super.abandon(now);
+  const battle=this.data.battle;let ok;
+  this.abandoningChallenge=true;
+  try{ok=super.abandon(now);}finally{this.abandoningChallenge=false;}
   if(ok)actions.rememberLoss(this,battle);
   return ok;
  }

@@ -21,9 +21,9 @@ test('one explicit bank click can select a route and promptly leave an undecided
  assert.equal(g.requestAction('travel-bank','pewter',now),false);assert.deepEqual(g.data.pendingActions,pending);assert.deepEqual(g.data.kantoWorld.journey,trip);assert.equal(g.data.owned[g.data.activeId].xp,xp);
 });
 test('bank requests with an invalid destination or insufficient resources preserve the current route and automatic travel choice',()=>{
- const g=game(Android);g.recordTravelTouches(0);g.data.mapTravel.bank=2000;
+ const g=game(Android);g.recordTravelTouches(0);g.data.mapTravel.bank=6000;
  const before=structuredClone({world:g.data.kantoWorld,auto:g.data.storyTravel,actions:g.data.pendingActions});
  assert.equal(g.requestAction('travel-bank','missing-place',now),false);assert.deepEqual({world:g.data.kantoWorld,auto:g.data.storyTravel,actions:g.data.pendingActions},before);
- g.data.mapTravel.bank=1999;assert.equal(g.requestAction('travel-bank','pewter',now),false);assert.deepEqual(g.data.pendingActions,before.actions);
+ g.data.mapTravel.bank=5999;assert.equal(g.requestAction('travel-bank','pewter',now),false);assert.deepEqual(g.data.pendingActions,before.actions);
  const pc=game(PC);assert.equal(pc.requestAction('travel-bank','pewter',now),false);
 });

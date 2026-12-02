@@ -62,7 +62,7 @@ test('a new explicit selection made after removal was requested is still honored
   g.tick(Math.max(g.nextTick,g.data.switchUntil));assert.equal(g.data.activeId,bulba);assert.ok(g.data.slots.includes(bulba));unique(g);
 });
 
-for(let slot=0;slot<6;slot++)for(const reload of [false,true])test('empty slot '+(slot+1)+' survives conflicting reservations, gifts, captures and hatch'+(reload?' across restart':''),()=>{
+for(let slot=0;slot<6;slot++)for(const reload of [false,true])test('empty slot '+(slot+1)+' stays open until a new gift fills it'+(reload?' across restart':''),()=>{
   let g=fixture();const bulba=g.addPokemon(1,10,'fixture',now),ditto=g.addPokemon(132,10,'fixture',now),others=[25,...[19,16,21,23].map(id=>g.addPokemon(id,10,'fixture',now))];
   g.data.kantoWorld={location:'route-5'};
   g.data.slots=Array.from({length:6},(_,i)=>i===slot?bulba:others.shift());g.data.activeId=25;const expected=[...g.data.slots];expected[slot]=null;
@@ -70,7 +70,7 @@ for(let slot=0;slot<6;slot++)for(const reload of [false,true])test('empty slot '
   assert.ok(g.requestAction('slot',{slot,id:null},now));assert.deepEqual(g.data.slots,expected);assert.ok(!g.data.pendingActions.some(a=>a.uid===bulba));
   if(reload)g=new Game(structuredClone(g.data),now);
   assert.ok(g.requestAction('daycare-withdraw',undefined,now));for(let i=0;i<3;i++)g.processActions(now);
-  g.data.badges.push('misty');assert.ok(g.awardStarterGift('misty',now));assert.ok(g.addPokemon(27,5,'catch',now));
+  g.data.badges.push('misty');assert.ok(g.awardStarterGift('misty',now));expected[slot]=4;assert.ok(g.addPokemon(27,5,'catch',now));
   g.data.egg={id:133,progress:0,required:1,parents:[bulba,ditto],obtainedAt:now};nursery.advance(g,1,now);assert.equal(g.data.egg,null);assert.ok(g.data.caught[133]);
   assert.deepEqual(g.data.slots,expected);assert.ok(g.data.owned[bulba]);unique(g);
 });

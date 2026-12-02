@@ -46,7 +46,7 @@ test('the newly captured 151st species affects XP only after the success animati
   const xp=g.data.owned[25].xp;assert.equal(g.experienceBoost().count,150);assert.ok(g.capture(now));const c=g.data.captureAnimation,end=c.at+captureTiming(c).duration;
   assert.equal(g.tick(end-1),false);assert.equal(g.data.owned[25].xp,xp);assert.equal(g.snapshot(end-1).experienceBoost.count,150);
   assert.ok(g.tick(end));const base=Math.floor(species.get(19).baseExperience*10/7);assert.equal(g.data.owned[25].xp-xp,Math.floor((base+Math.floor(base*151/100))/2));
-  assert.equal(g.experienceBoost().count,151);assert.equal(g.data.adventure.totals.xp,Math.floor((base+Math.floor(base*151/100))/2));assert.equal(g.tick(end+1),false);
+  assert.equal(g.experienceBoost().count,151);assert.equal(g.data.adventure.totals.xp,Math.floor((base+Math.floor(base*151/100))/2));assert.ok(g.data.slots.includes(19));
   const reloaded=new Game(g.data,end+2);assert.equal(reloaded.data.owned[25].xp-xp,Math.floor((base+Math.floor(base*151/100))/2));assert.equal(reloaded.experienceBoost().multiplier,2.51);
 });
 

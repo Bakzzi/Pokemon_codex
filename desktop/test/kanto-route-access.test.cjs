@@ -63,7 +63,7 @@ for(const Type of [PC,Android]){
   let g=fixture(Type,'route-3',1);clear(g,'route3-path');const w=g.data.kantoWorld,to={...W.snapshot(g).map.points['mt-moon']};
   w.revision=1;w.roadProgress={location:'route-3',required:17,completed:8};
   w.journey={destination:'mt-moon',position:to,name:'old',segments:[{location:'route-3',path:[w.position]}],index:0,blocked:{location:'mt-moon',checkpoint:'route-4',position:to,gatePosition:{x:76,y:44}},bankCells:2,bankLeg:true};
-  g.data.mapTravel={observed:7000,credit:301,bank:4700};g.newWild(now);const saved=structuredClone(g.data);
+  g.data.mapTravel={cellCost:6000,observed:7000,credit:301,bank:4700};g.newWild(now);const saved=structuredClone(g.data);
   g=new Type(saved,now+1,{random:()=>.7});assert.ok(g.data.kantoWorld.journey.revalidate);assert.equal(g.advanceTravel(now+10000),false);
   for(const key of ['battle','owned','caught','kantoStory','mapTravel'])assert.deepEqual(g.data[key],saved[key],key);
   g.data.battle=null;g.data.animation=null;g.nextTick=now;g.data.switchUntil=0;assert.ok(g.advanceTravel(now+10000));

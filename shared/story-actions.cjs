@@ -21,8 +21,8 @@ for(const n of J.nodes.values()){
  johtoLocations.get(location).push(n.id);
 }
 
-function partyKey(game){
- return game.data.slots.filter(uid=>uid!==null&&game.data.owned[uid]&&!game.isBoarded(uid))
+function partyKey(game,slots=game.data.slots){
+ return slots.filter(uid=>uid!==null&&game.data.owned[uid]&&!game.isBoarded(uid))
   .map(uid=>{const p=game.data.owned[uid];return `${uid}:${p.id}:${p.level}`;}).sort().join(',');
 }
 function rememberLoss(game,battle){
@@ -45,7 +45,11 @@ function candidateActions(game){
  if(w.journey&&!w.blocked)return [];
  if(!johto&&!d.kantoStory?.mapAt&&K.modern(game))return [];
  const location=w.location,key=partyKey(game);
- const canStart=id=>d.storyLosses?.[id]!==key&&game.canChallenge(id);
+ const canStart=id=>{
+  if(!game.canChallenge(id))return false;
+  const recommended=game.recommendedChallengeParty(id);
+  return d.storyLosses?.[id]!==(recommended?.length?partyKey(game,recommended):key);
+ };
  const ids=johto?(johtoLocations.get(location)||[]).filter(id=>!J.done(game,id)&&(id!=='j-league'||!d.johto.champion)):
   [...(kantoLocations.get(location)||[]),...(kantoBattles[location]||[])].filter(id=>kantoPending(d,id,location));
  // The first visit still uses the surprise arrival trigger. Only a rematch

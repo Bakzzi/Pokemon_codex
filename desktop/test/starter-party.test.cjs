@@ -13,10 +13,10 @@ test('a fresh adventure owns only Pikachu, starts with five empty slots and can 
 test('Brock, Misty and Surge each give one level-ten starter after the victory, with no duplicate on reload or retries',()=>{
   let g=fixture();for(const [index,id] of [[0,1],[1,4],[2,7]]){
     assert.equal(g.data.owned[id],undefined);assert.equal(g.awardStarterGift(data.bosses[index].id,now),false);boss(g,index);
-    const p=g.data.owned[id];assert.equal(p.level,10);assert.equal(p.origin,'gift');assert.ok(g.data.caught[id]);assert.ok(g.data.seasonCaught[id]);assert.ok(!g.data.slots.includes(id));assert.ok(g.data.starterGifts[id]);
+    const p=g.data.owned[id];assert.equal(p.level,10);assert.equal(p.origin,'gift');assert.ok(g.data.caught[id]);assert.ok(g.data.seasonCaught[id]);assert.ok(g.data.slots.includes(id));assert.ok(g.data.starterGifts[id]);
     const before=structuredClone(g.data.owned);g=new Game(g.data,g.data.switchUntil);assert.deepEqual(g.data.owned,before);assert.equal(g.awardStarterGift(data.bosses[index].id,g.data.switchUntil),false);assert.equal(g.canChallenge(index),false);
   }
-  assert.deepEqual(g.data.slots,[25,null,null,null,null,null]);assert.equal(Object.keys(g.data.owned).length,4);
+  assert.deepEqual(g.data.slots,[25,1,4,7,null,null]);assert.equal(Object.keys(g.data.owned).length,4);
 });
 
 test('a lost or abandoned gym never gives a starter; a full six-member party sends a gift to the collection',()=>{

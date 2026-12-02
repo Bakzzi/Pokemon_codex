@@ -44,7 +44,7 @@ final class BackgroundAdventure {
             ||battle!=null&&battle.optBoolean("movementTrainer")
             ||trip!=null&&(trip.optBoolean("bankLeg")||trip.optInt("bankCells")>0)
             ||bankRequested
-            ||moving&&distance!=null&&distance.optLong("credit",0)>=2000;
+            ||moving&&distance!=null&&distance.optLong("credit",0)>=distance.optInt("cellCost",2000);
     }
     private void drain(){
         boolean retry=false;PowerManager.WakeLock wake=null;busy=true;requested.set(false);
