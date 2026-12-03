@@ -1,5 +1,7 @@
 /* Android-only overrides. Desktop presentation and controls remain unchanged. */
 /* Put sprite feet on the existing shadows and keep top-anchored effects with the actors. */
+.battle-frame #party [data-slot]{height:53px;padding-top:9px}
+.battle-frame #party .slot-lock{width:27px;height:24px}
 .battle-frame .scene .sprite{bottom:58px}
 .battle-frame .scene .sprite img.substitute{top:33px}
 .battle-frame .scene #attack-fx{top:17px}

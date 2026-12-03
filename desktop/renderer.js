@@ -188,11 +188,28 @@ function refreshScene(){
   renderHeroHealth(current);renderFoe(current);renderSpeech(current);
   if(current.capture&&CaptureAnimation.captureFrame(current.capture,Date.now()).locked)captureRaf=requestAnimationFrame(refreshScene);
 }
+function createPartySlot(i){
+  const slot=document.createElement('div');slot.className='party-slot';
+  const partner=document.createElement('button');partner.dataset.slot=i;
+  partner.onclick=()=>partner.dataset.id?window.buddy.action('select',Number(partner.dataset.id)):window.buddy.action('panel','collection');
+  const sprite=document.createElement('img');sprite.alt='';partner.append(sprite,document.createElement('small'));
+  const lock=document.createElement('button');lock.className='slot-lock';lock.dataset.slotLock=i;
+  lock.onclick=()=>window.buddy.action('slot-lock',{slot:i,locked:lock.getAttribute('aria-pressed')!=='true'});
+  const icon=document.createElement('span');icon.className='slot-lock-icon';icon.setAttribute('aria-hidden','true');lock.append(icon);
+  slot.append(partner,lock);return slot;
+}
 function renderPartyStatus(s){
+  const party=$('party');
+  if(party.children.length!==s.slots.length)party.replaceChildren(...s.slots.map((_,i)=>createPartySlot(i)));
+  party.dataset.ids=s.slots.map(p=>p.uid).join(',');
   s.slots.forEach((p,i)=>{
-    const b=$('party').children[i];if(!b)return;
+    const [b,lock]=party.children[i].children;
+    lock.setAttribute('aria-pressed',String(!!p.locked));
+    lock.setAttribute('aria-label',(i+1)+'번 슬롯 잠금');
+    lock.disabled=s.canEditSlotLocks===false;
+    lock.title=(i+1)+'번 슬롯 '+(p.locked?'잠금 해제':'잠그기');
     b.classList.toggle('empty',p.empty);b.firstChild.hidden=!!p.empty;
-    if(p.empty){b.dataset.id='';b.disabled=false;b.title=(i+1)+'번 빈칸 · 도감에서 동료 배치';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed','false');b.classList.remove('queued','fainted');b.firstChild.removeAttribute('src');b.lastChild.textContent='빈칸';return;}
+    if(p.empty){b.dataset.id='';b.disabled=!!p.locked;b.title=(i+1)+'번 빈칸 · '+(p.locked?'잠김':'도감에서 동료 배치');b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed','false');b.classList.remove('queued','fainted');b.firstChild.removeAttribute('src');b.lastChild.textContent='빈칸';return;}
     const reviving=playingMove?.item?.target===p.uid&&playingMove.itemTargetBefore?.currentHp===0&&Date.now()<playingMove.at+BattlePacing.actionTiming(playingMove).healthAt;
     const fainted=reviving||p.fainted&&!(p.selected&&playingMove?.heroBefore&&moveHealth('hero',playingMove.hero||s.hero).currentHp>0);
     const queued=!p.selected&&s.pendingActions.find(a=>a.kind==='select'&&a.uid===p.uid);b.classList.toggle('queued',!!queued);b.dataset.id=p.uid;b.disabled=p.selected||!!queued;b.title=p.name+' '+levelText(p)+(p.selected?' · 현재 출전 중':queued?' · 출전 예약 · '+queued.reason:p.boarded?' · 키우미집에서 데려온 뒤 출전 예약':fainted?' · 배틀 종료 후 회복·출전 예약':' · 클릭하여 출전');
@@ -216,9 +233,6 @@ window.buddy.onState(s=>{
   $('connection-label').textContent=s.demo?'미리보기':agent.connection;
   $('connection-label').parentElement.classList.toggle('live',agent.connected&&!s.demo);$('connection-label').title=s.demo?'미리보기 · 경험치 별도':agent.detail;
   s.limits.forEach((limit,i)=>{const prefix=i===0?'limit-a':'limit-b',left=agent.claudeOnly?null:limit.left;$(prefix+'-label').textContent=(agent.both?'Codex ':agent.claudeOnly?'Claude ':'')+(i===0?'5시간 남음':'주간 남음');$(prefix+'-value').textContent=left===null?'미제공':left+'%';$(prefix+'-bar').style.width=(left??0)+'%';$(prefix+'-value').title=agent.claudeOnly?'Claude Code 기록에서 남은 사용 한도를 제공하지 않아요.':agent.both?'Codex 기록에서 제공한 한도예요.':'';});
-  if($('party').dataset.ids!==s.slots.map(p=>p.uid).join(',')){
-    $('party').replaceChildren(...s.slots.map((p,i)=>{const b=document.createElement('button');b.dataset.slot=i;b.onclick=()=>b.dataset.id?window.buddy.action('select',Number(b.dataset.id)):window.buddy.action('panel','collection');const img=document.createElement('img');img.alt='';b.append(img,document.createElement('small'));return b;}));$('party').dataset.ids=s.slots.map(p=>p.uid).join(',');
-  }
   renderPartyStatus(s);
   for(const b of document.querySelectorAll('[data-panel]'))b.disabled=!!s.kantoStory?.guided&&(b.dataset.panel==='challenge'||b.dataset.panel==='collection'&&!s.kantoStory.dexObtained);
   document.querySelector('[data-panel="challenge"]').title='획득한 뱃지 '+s.badges.length+' / 8';

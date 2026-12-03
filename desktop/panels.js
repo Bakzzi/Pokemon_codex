@@ -130,14 +130,31 @@ function renderDex(){
   root.append(node('p','muted',levelText(member)+gender(member.gender)));
   const friendshipLabel=node('p','friendship-label');friendshipLabel.append(node('b','','친밀도'),document.createTextNode(member.friendship.label));friendshipLabel.title='친밀도 '+member.friendship.value+' / '+member.friendship.max;root.append(friendshipLabel);
   const queuedSelect=state.pendingActions.some(a=>a.kind==='select'&&a.uid===member.uid);
-  const deploy=node('button','deploy',queuedSelect?'출전 예약됨':state.hero.uid===member.uid?'현재 출전 중':member.boarded?'데려온 뒤 출전 예약':'이 포켓몬 출전');deploy.disabled=queuedSelect||state.hero.uid===member.uid;deploy.onclick=()=>window.buddy.action('select',member.uid);root.append(deploy);
+  const assigned=state.slots.findIndex(s=>s.uid===member.uid),assignedLocked=!!state.slots[assigned]?.locked;
+  const deployLocked=assigned<0&&!state.slots.some(s=>s.empty&&!s.locked)&&!!state.slots.find(s=>s.uid===state.hero.uid)?.locked;
+  const deploy=node('button','deploy',queuedSelect?'출전 예약됨':state.hero.uid===member.uid?'현재 출전 중':member.boarded?'데려온 뒤 출전 예약':'이 포켓몬 출전');deploy.disabled=queuedSelect||state.hero.uid===member.uid||deployLocked;
+  if(deployLocked)deploy.title='슬롯의 잠금을 먼저 풀어 주세요.';
+  deploy.onclick=()=>window.buddy.action('select',member.uid);root.append(deploy);
   if(state.trainingDevice.obtained){
     const current=state.trainingDevice.learnerUid===member.uid,queued=state.pendingActions.some(a=>a.kind==='device-learner'&&a.uid===member.uid),b=node('button','device-register',current?'학습장치 등록 중 · 경험치 10%':queued?'학습장치 등록 예약됨':'학습장치에 등록 · 경험치 10%');b.disabled=current||queued;b.onclick=()=>window.buddy.action('device-learner',member.uid);root.append(b);
   }
   root.append(node('h3','','빠른 선택 칸에 배치'));
-  const assign=node('div','assign');state.slots.forEach((s,i)=>{const queued=state.pendingActions.some(a=>a.kind==='slot'&&a.slot===i&&a.uid===member.uid),b=node('button');b.dataset.assign=i;b.title=(i+1)+'번 칸 · '+s.name+(queued?' · 배치 예약됨':' · 배틀 중에는 종료 후 배치');b.disabled=queued||s.uid===member.uid;b.append(s.empty?node('span','empty-slot','—'):img(s.id),document.createTextNode((i+1)+'번'+(queued?' · 예약':'')));b.onclick=()=>window.buddy.action('slot',{slot:i,id:member.uid});assign.append(b);});root.append(assign);
-  const assigned=state.slots.findIndex(s=>s.uid===member.uid);
-  if(assigned>=0){const queued=state.pendingActions.some(a=>a.kind==='slot'&&a.slot===assigned&&a.uid===null),remove=node('button','',queued?'칸 비우기 예약됨':'선택 칸에서 빼기');remove.dataset.removeSlot=assigned;remove.disabled=queued||!state.slots.some((s,i)=>i!==assigned&&!s.empty&&!s.boarded);remove.title=remove.disabled&&!queued?'모험할 동료 한 마리는 남겨 주세요.':'배틀 중에는 종료 후 칸을 비워요.';remove.onclick=()=>window.buddy.action('slot',{slot:assigned,id:null});root.append(remove);}
+  const assign=node('div','assign');
+  state.slots.forEach((s,i)=>{
+    const queued=state.pendingActions.some(a=>a.kind==='slot'&&a.slot===i&&a.uid===member.uid),b=node('button');
+    b.dataset.assign=i;b.title=(i+1)+'번 칸 · '+s.name+(s.locked?' · 잠김':assignedLocked?' · 배치된 슬롯의 잠금을 먼저 풀어 주세요.':queued?' · 배치 예약됨':' · 배틀 중에는 종료 후 배치');
+    b.disabled=s.locked||assignedLocked||queued||s.uid===member.uid;
+    b.append(s.empty?node('span','empty-slot','—'):img(s.id),document.createTextNode((i+1)+'번'+(s.locked?' · 잠김':queued?' · 예약':'')));
+    b.onclick=()=>window.buddy.action('slot',{slot:i,id:member.uid});assign.append(b);
+  });
+  root.append(assign);
+  if(assigned>=0){
+    const queued=state.pendingActions.some(a=>a.kind==='slot'&&a.slot===assigned&&a.uid===null),remove=node('button','',queued?'칸 비우기 예약됨':'선택 칸에서 빼기');
+    remove.dataset.removeSlot=assigned;
+    remove.disabled=assignedLocked||queued||!state.slots.some((s,i)=>i!==assigned&&!s.empty&&!s.boarded);
+    remove.title=assignedLocked?'슬롯의 잠금을 먼저 풀어 주세요.':remove.disabled&&!queued?'모험할 동료 한 마리는 남겨 주세요.':'배틀 중에는 종료 후 칸을 비워요.';
+    remove.onclick=()=>window.buddy.action('slot',{slot:assigned,id:null});root.append(remove);
+  }
   root.append(node('p','muted','특성 · '+member.ability));
   root.append(node('h3','','기술 '+member.moves.filter(m=>m.active).length+' / '+member.moves.length+'개 활성 · 자동 사용'));
   const list=node('ul','move-list');

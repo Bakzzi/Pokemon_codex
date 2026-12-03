@@ -181,14 +181,21 @@ function bestPartner(game,b){
   }
   return next;
 }
-function recommendedParty(game,owned,team){
+function recommendedParty(game,owned,team,fixed=[],capacity=6){
   const opponents=team.map(p=>combatant(p.id,p.level,p.moves));
   const candidates=owned.map(p=>{
     const member=game.memberCombatant(p);
     return {uid:p.uid,scores:opponents.map(foe=>matchupScore(member,foe))};
   });
   const coverage=team.map(()=>[0,0]),party=[];
-  while(candidates.length&&party.length<6){
+  const include=index=>{
+    const [pick]=candidates.splice(index,1);party.push(pick.uid);
+    for(const [j,s] of pick.scores.entries()){
+      const [first,second]=coverage[j];coverage[j]=[Math.max(first,s),Math.max(second,Math.min(first,s))];
+    }
+  };
+  for(const uid of fixed)include(candidates.findIndex(p=>p.uid===uid));
+  while(candidates.length&&party.length<capacity){
     let bestIndex=0,bestScore=-Infinity;
     for(const [i,candidate] of candidates.entries()){
       const value=candidate.scores.reduce((sum,s,j)=>{
@@ -197,10 +204,7 @@ function recommendedParty(game,owned,team){
       },0);
       if(value>bestScore){bestScore=value;bestIndex=i;}
     }
-    const [pick]=candidates.splice(bestIndex,1);party.push(pick.uid);
-    for(const [j,s] of pick.scores.entries()){
-      const [first,second]=coverage[j];coverage[j]=[Math.max(first,s),Math.max(second,Math.min(first,s))];
-    }
+    include(bestIndex);
   }
   return party;
 }

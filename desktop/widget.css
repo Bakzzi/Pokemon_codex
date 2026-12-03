@@ -19,5 +19,13 @@ footer.credit{line-height:12px}
 #party{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}#party button{min-width:0;flex-direction:column;justify-content:center;gap:0;padding:0;height:35px}#party img{width:24px;height:24px}#party small{font-size:8px;line-height:10px}#party button.empty{border:1px dashed #60765366;opacity:.65}#party button.empty:before{content:'+';display:grid;place-items:center;height:22px;font-size:18px;font-weight:300;color:#92a585}
 
 .compact #party{display:none}
+#party .party-slot{position:relative;min-width:0}
+#party [data-slot]{width:100%;height:42px;padding-top:6px}
+#party .slot-lock{position:absolute;inset:0 0 auto auto;display:grid;place-items:center;width:21px;height:18px;border:0;border-radius:4px;color:#aebfa4}
+#party .slot-lock[aria-pressed=true]{color:#f2d783;background:#3d422d}
+.slot-lock-icon{position:relative;display:block;width:9px;height:7px;margin-top:4px;border:1px solid currentColor;border-radius:2px;pointer-events:none}
+.slot-lock-icon::before{content:'';position:absolute;left:1px;bottom:5px;width:5px;height:5px;border:1px solid currentColor;border-bottom:0;border-radius:4px 4px 0 0}
+.slot-lock[aria-pressed=false] .slot-lock-icon::before{transform:translateX(3px) rotate(24deg);transform-origin:left bottom}
+.slot-lock[aria-pressed=true] .slot-lock-icon{background:currentColor}
 .brand{gap:4px;letter-spacing:.5px;white-space:nowrap;flex-shrink:0}
 .toolbar-right{flex-shrink:0}

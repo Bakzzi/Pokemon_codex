@@ -20,6 +20,7 @@ const training=require('./training-device.cjs');
 const discovery=require('../shared/challenge-discovery.cjs');
 const acquiredOrigins=new Set(['gift','hatch','fossil','safari']);
 const levelOnly=e=>e.trigger===1&&e.level>0&&!e.happiness&&!e.item&&!e.time&&e.relativeStats===null;
+const lockedSlotNotice='슬롯의 잠금을 먼저 풀어 주세요.';
 const ACTION_KINDS=new Set(['select','slot','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass']);
 function moveDetails(p,entry){
   const saved=moves.get(entry.move),move=battleEngine.dex.moves.get(saved.identifier);
@@ -69,7 +70,7 @@ function hasJohtoProgress(data){
   return ids.some(id=>species.get(Number(id))?.generation===2);
 }
 function freshData(saved={}){
-  return {version:2,partyRevision:1,starterGifts:{},outputTokens:saved.outputTokens||0,totalTokens:saved.totalTokens||0,baselines:saved.baselines||{},owned:{},seen:saved.seen||{},caught:saved.caught||{},seasonCaught:{},captureReservations:{},challengeSeen:{},slots:[25,null,null,null,null,null],activeId:25,badges:[],champion:false,johtoUnlocked:false,johtoDeferred:false,leagueBest:0,inventory:{},workTokens:0,battles:0,journal:[],eventSerial:saved.eventSerial||0,animation:null,battle:null,suspendedWild:null,switchUntil:0};
+  return {version:2,partyRevision:1,starterGifts:{},outputTokens:saved.outputTokens||0,totalTokens:saved.totalTokens||0,baselines:saved.baselines||{},owned:{},seen:saved.seen||{},caught:saved.caught||{},seasonCaught:{},captureReservations:{},challengeSeen:{},slots:[25,null,null,null,null,null],slotLocks:Array(PARTY_SIZE).fill(false),activeId:25,badges:[],champion:false,johtoUnlocked:false,johtoDeferred:false,leagueBest:0,inventory:{},workTokens:0,battles:0,journal:[],eventSerial:saved.eventSerial||0,animation:null,battle:null,suspendedWild:null,switchUntil:0};
 }
 class Game {
   constructor(saved={},now=Date.now(),{random=Math.random}={}){
@@ -140,9 +141,13 @@ class Game {
     }
     const selected=new Set(),savedSlots=Array.isArray(this.data.slots)?this.data.slots:[];
     this.data.slots=Array.from({length:PARTY_SIZE},(_,i)=>{const uid=savedSlots[i],p=this.data.owned[uid];if(!p||selected.has(uid)||species.get(p.id)?.generation>this.maxGeneration())return null;selected.add(uid);return uid;});
+    this.data.slotLocks=Array.from({length:PARTY_SIZE},(_,i)=>savedSlots[i]!==undefined&&savedSlots[i]===this.data.slots[i]&&this.data.slotLocks?.[i]===true);
     this.data.collectionPartyPending??=saved.version===2;
     if(!Array.isArray(this.data.collectionPartyJoined))delete this.data.collectionPartyJoined;
-    if(!selected.size){const uid=this.data.owned[this.data.activeId]?this.data.activeId:Object.keys(this.data.owned).map(Number)[0];this.data.slots[0]=uid;}
+    if(!selected.size){
+      const uid=this.data.owned[this.data.activeId]?this.data.activeId:Object.keys(this.data.owned).map(Number)[0];
+      const slot=Math.max(0,this.openSlot());this.data.slots[slot]=uid;this.data.slotLocks[slot]=false;
+    }
     if(!this.data.slots.includes(this.data.activeId))this.data.activeId=this.data.slots.find(uid=>uid!==null&&!this.isBoarded(uid))||this.data.slots.find(uid=>uid!==null);
     for(const b of [this.data.battle,this.data.suspendedWild])battleEngine.restoreAppearance(b);
     training.init(this,now);
@@ -188,7 +193,7 @@ class Game {
   isOrdinaryWild(b){return b?.kind==='wild'&&!b.storyId&&!b.johtoId&&!b.freeChallenge&&!b.allowDuplicateCapture;}
   canReplaceWithCatch(p,foe){
     return !!p&&p.id===foe.id&&p.level<foe.level&&!p.shiny&&!this.isBoarded(p.uid)&&
-      p.uid!==this.data.trainingDevice.learnerUid&&
+      p.uid!==this.data.trainingDevice.learnerUid&&!this.data.slotLocks[this.data.slots.indexOf(p.uid)]&&
       !this.data.pendingActions.some(a=>a.kind==='daycare-start'&&a.parents.includes(p.uid)||
         (a.kind==='evolve'||a.kind==='device-learner')&&a.uid===p.uid);
   }
@@ -266,8 +271,11 @@ class Game {
     }
     this.data.daycare=null;this.daycareSelection=null;
     if(!selected.has(this.data.trainingDevice.learnerUid))this.data.trainingDevice.learnerUid=null;
-    this.data.slots=this.data.slots.map(uid=>selected.has(uid)?uid:null);
-    if(!this.data.slots.some(Boolean))this.data.slots[0]=uids[0];
+    this.data.slots=this.data.slots.map((uid,slot)=>{
+      if(uid===null||selected.has(uid))return uid;
+      this.data.slotLocks[slot]=false;return null;
+    });
+    if(!this.data.slots.some(Boolean))this.data.slots[this.openSlot()]=uids[0];
     if(!this.data.slots.includes(this.data.activeId))this.data.activeId=this.data.slots.find(Boolean);
     this.data.suspendedWild=null;this.data.manualSelection=false;
     this.data.johtoLevelReduction={at:now,revision:4,targetLevel,selectedSpecies:[...speciesIds],selectedUids:[...uids],retiredCount,changes};
@@ -275,6 +283,25 @@ class Game {
     this.log('성도로 출발! 선택한 '+uids.length+'마리와 Lv.'+targetLevel+'로 새 모험을 시작한다. 나머지 동료는 도감 기록으로 남겼다.','unlock',null,now);return true;
   }
   isBoarded(uid){return this.data.daycare?.parents.includes(Number(uid))||false;}
+  openSlot(slots=this.data.slots){return slots.findIndex((uid,i)=>uid===null&&!this.data.slotLocks[i]);}
+  selectionSlot(){
+    const open=this.openSlot(),active=this.data.slots.indexOf(this.data.activeId);
+    return open>=0?open:this.data.slotLocks[active]?-1:active;
+  }
+  slotChangeLocked(slot,uid){
+    return this.data.slots[slot]!==uid&&!!(this.data.slotLocks[slot]||uid!==null&&this.data.slotLocks[this.data.slots.indexOf(uid)]);
+  }
+  canEditSlotLocks(now){return !this.data.battle?.previousTrainingParty&&!this.seasonDue(now);}
+  setSlotLock(slot,locked,now=Date.now()){
+    if(!Number.isInteger(slot)||slot<0||slot>=PARTY_SIZE||typeof locked!=='boolean'||!this.canEditSlotLocks(now))return false;
+    this.data.slotLocks[slot]=locked;
+    if(locked)for(const a of [...this.data.pendingActions]){
+      if(a.kind==='slot'&&this.slotChangeLocked(a.slot,a.uid)||a.kind==='select'&&!this.data.slots.includes(a.uid)&&this.selectionSlot()<0){
+        this.cancelAction(a.id,now,lockedSlotNotice);
+      }
+    }
+    return true;
+  }
   battleBoss(b=this.data.battle){return training.battles[b.bossIndex]||db.bosses[b.bossIndex];}
   actionName(a){
     if(a.kind==='world-pass')return '길목 통과';
@@ -301,6 +328,7 @@ class Game {
     }
     if(['select','slot','evolve'].includes(a.kind)&&!(a.kind==='slot'&&a.uid===null)&&(!p||species.get(p.id)?.generation>this.maxGeneration()))return invalid('해당 동료를 사용할 수 없어요.');
     if(a.kind==='select'&&a.uid===this.data.activeId)return done;
+    if(a.kind==='select'&&!this.data.slots.includes(a.uid)&&this.selectionSlot()<0||a.kind==='slot'&&this.slotChangeLocked(a.slot,a.uid))return invalid(lockedSlotNotice);
     if(a.kind==='slot'&&a.uid===null){
       if(this.data.slots[a.slot]===null)return done;
       if(!this.data.slots.some((uid,i)=>i!==a.slot&&uid!==null&&!this.isBoarded(uid)))return invalid('모험할 동료 한 마리는 남겨 주세요.');
@@ -371,6 +399,7 @@ class Game {
     return result;
   }
   requestAction(kind,value,now=Date.now()){
+    if(kind==='slot-lock')return this.setSlotLock(value?.slot,value?.locked,now);
     const payload=actionPayload(kind,value);if(!payload)return false;
     const a={kind,...payload,queuedAt:now};
     if(kind==='evolve')a.from=this.data.owned[a.uid]?.id;
@@ -421,7 +450,7 @@ class Game {
   }
   placeAcquiredPartner(uid){
     const d=this.data,slots=d.battle?.previousTrainingParty?.slots||d.slots;
-    const occupied=slots.indexOf(uid),slot=occupied===-1?slots.indexOf(null):occupied;
+    const occupied=slots.indexOf(uid),slot=occupied===-1?this.openSlot(slots):occupied;
     if(slot!==-1){
       slots[slot]=uid;
       d.collectionPartyJoined=(d.collectionPartyJoined||[]).filter(member=>member!==uid&&slots.includes(member));
@@ -445,7 +474,7 @@ class Game {
     let changed=false;
     for(const [slot,uid] of d.slots.entries()){
       const old=d.owned[uid];
-      if(!old||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||normalEvolutions(old.id).length)continue;
+      if(!old||d.slotLocks[slot]||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||normalEvolutions(old.id).length)continue;
       const index=candidates.findIndex(p=>!activeSpecies.has(p.id));
       if(index<0)break;
       const [next]=candidates.splice(index,1);
@@ -571,7 +600,10 @@ class Game {
     const battle=this.data.battle;
     if(battle&&(battle.party[id]?.hp<=0||(battle.kind==='trainer'&&!battle.party[id])))return false;
     if(battle&&!battleEngine.canSwitch(this,battle,id))return false;
-    if(!this.data.slots.includes(id)){if(battle?.kind==='trainer')return false;const empty=this.data.slots.indexOf(null);this.data.slots[empty>=0?empty:this.data.slots.indexOf(this.data.activeId)]=id;}
+    if(!this.data.slots.includes(id)){
+      const slot=this.selectionSlot();if(slot<0||battle?.kind==='trainer')return false;
+      this.data.slots[slot]=id;
+    }
     const from=this.data.activeId,fromPokemon=this.snapshot(now).hero;
     if(battle)battleEngine.addPartner(this,battle,id);
     this.data.activeId=id;
@@ -581,6 +613,7 @@ class Game {
   setSlot(slot,id,now=Date.now()){
     slot=Number(slot);id=id===null?null:Number(id);
     if(!Number.isInteger(slot)||slot<0||slot>=PARTY_SIZE||this.data.battle?.kind==='trainer'||this.data.pendingBattle||now<this.data.switchUntil)return false;
+    if(this.slotChangeLocked(slot,id))return false;
     if(id===null){
       if(this.data.battle)return false;
       const next=this.data.slots.find((uid,i)=>i!==slot&&uid!==null&&!this.isBoarded(uid));if(next===undefined)return false;
@@ -694,7 +727,7 @@ class Game {
   controlTick(now=Date.now()){
     if(this.presentation?.()||now<this.nextTick||now<this.data.switchUntil)return false;
     // Finish only the pending handoff/result, without buying another wild attack.
-    if(this.data.pendingChallenge)return this.tick(now);
+    if(this.data.pendingChallenge||this.seasonDue(now)&&(!this.data.battle||this.data.pendingBattle?.kind==='capture-result'))return this.tick(now);
     return this.processActions(now)||this.autoLevelEvolution(now)||this.rotateCollectionParty(now);
   }
   startChallenge(index,now){
@@ -723,9 +756,11 @@ class Game {
     const boss=this.challengeAssistBoss(id);
     if(!boss?.team.length)return null;
     const owned=Object.values(this.data.owned).filter(p=>!this.isBoarded(p.uid)&&species.get(p.id).generation<=this.maxGeneration());
-    const key=JSON.stringify([id,boss.team,owned.map(p=>[p.uid,p.id,p.level,p.moves,p.ability])]);
+    const fixed=this.data.slots.filter((uid,i)=>this.data.slotLocks[i]&&owned.some(p=>p.uid===uid));
+    const capacity=fixed.length+this.data.slotLocks.filter(locked=>!locked).length;
+    const key=JSON.stringify([id,boss.team,fixed,capacity,owned.map(p=>[p.uid,p.id,p.level,p.moves,p.ability])]);
     if(this.challengeAssistCache?.key===key)return this.challengeAssistCache.party;
-    const party=battleEngine.recommendedParty(this,owned,boss.team);
+    const party=battleEngine.recommendedParty(this,owned,boss.team,fixed,capacity);
     this.challengeAssistCache={key,party};return party;
   }
   useChallengeAssist(b,now){
@@ -734,8 +769,10 @@ class Game {
     if(!team?.length)return;
     const current=this.data.slots.filter(uid=>uid!==null&&!this.isBoarded(uid));
     if(current.length===team.length&&team.every(uid=>current.includes(uid)))return;
+    const locked=new Set(this.data.slots.filter((uid,i)=>this.data.slotLocks[i]));
+    const replacements=team.filter(uid=>!locked.has(uid));
     b.previousTrainingParty={slots:[...this.data.slots],activeId:this.data.activeId};
-    this.data.slots=Array.from({length:PARTY_SIZE},(_,i)=>team[i]??null);
+    this.data.slots=this.data.slots.map((uid,i)=>this.data.slotLocks[i]?uid:replacements.shift()??null);
     this.data.activeId=team[0];
     b.party=Object.fromEntries(team.map(uid=>[uid,this.memberCombatant(this.data.owned[uid])]));
     this.log('추천 팀으로 도전했어요. 승부가 끝나면 기존 출전 팀으로 돌아와요.','challenge',null,now);
@@ -955,7 +992,12 @@ class Game {
     const uncertain=[...this.sessions.values()].some(s=>s.phase==='working'&&now-s.at>=600000);
     const phase=active.length?'working':uncertain?'unknown':recent&&now-recent.at<16000?recent.phase:'idle',available=[this.limits.primary,this.limits.secondary].filter(Boolean);
     const limits=[300,10080].map(minutes=>{const l=available.find(x=>x.minutes===minutes),fresh=l&&l.resetsAt*1000>now;return {label:minutes===300?'5시간':'주간',left:fresh?Math.round(100-l.used):null,resetsAt:fresh?l.resetsAt:null};});
-    return {season:{...this.data.season,nextResetAt:monthOf(now).end,pending:this.seasonDue(now)},trainingDevice:training.snapshot(this),pendingActions:this.pendingActions(now),experienceBoost:this.experienceBoost(),version:2,phase,active:active.length,hero:{...view(p.id),uid:p.uid,level:p.level,friendship:friendship.snapshot(p),...healthView(hero||{hp:maxHp,maxHp,shiny:p.shiny}),status:hero?.status},level:p.level,accent:view(p.id).accent,xp:p.xp,expCurrent:p.xp-floor,expRequired:next-floor,progress:p.level===100?1:(p.xp-floor)/(next-floor),foe:b?{...view(b.foe.id),level:b.foe.level,...healthView(b.foe),status:b.foe.status}:null,slots:this.data.slots.map(uid=>uid===null?{uid:null,id:null,name:'빈칸',empty:true,selected:false,boarded:false,fainted:false}:{...view(this.data.owned[uid].id),uid,empty:false,shiny:!!this.data.owned[uid].shiny,level:this.data.owned[uid].level,...experienceView(this.data.owned[uid]),selected:uid===p.uid,boarded:this.isBoarded(uid),fainted:!!b&&b.party[uid]?.hp<=0}),battle:b?{kind:b.kind,storyId:b.storyId||null,turn:b.turn,captureAttempts:b.captureAttempts,boss:b.kind==='trainer'?this.battleBoss(b).name:null,foeIndex:b.kind==='trainer'?Math.min(b.foeIndex,this.battleBoss(b).team.length-1):b.foeIndex,teamSize:b.kind==='trainer'?this.battleBoss(b).team.length:null}:null,pendingChallenge:this.data.pendingChallenge?{...this.data.pendingChallenge,name:this.challengeName(this.data.pendingChallenge.index)}:null,animation:this.data.animation,capture:this.data.captureAnimation||null,limits,outputTokens:this.data.outputTokens,workTokens:this.data.workTokens,generation:this.maxGeneration(),caughtCount:Object.keys(this.data.caught).filter(id=>Number(id)<=(this.maxGeneration()===1?151:251)).length,seenCount:Object.keys(this.data.seen).length,badges:this.data.badges,champion:this.data.champion,battles:this.data.battles,evolution:this.evolutions(p.uid,now),month:monthOf(now).key};
+    const slots=this.data.slots.map((uid,i)=>{
+      const member=this.data.owned[uid],locked=this.data.slotLocks[i];
+      if(uid===null)return {uid:null,id:null,name:'빈칸',empty:true,selected:false,boarded:false,fainted:false,locked};
+      return {...view(member.id),uid,empty:false,shiny:!!member.shiny,level:member.level,...experienceView(member),selected:uid===p.uid,boarded:this.isBoarded(uid),fainted:!!b&&b.party[uid]?.hp<=0,locked};
+    });
+    return {season:{...this.data.season,nextResetAt:monthOf(now).end,pending:this.seasonDue(now)},trainingDevice:training.snapshot(this),pendingActions:this.pendingActions(now),experienceBoost:this.experienceBoost(),version:2,phase,active:active.length,hero:{...view(p.id),uid:p.uid,level:p.level,friendship:friendship.snapshot(p),...healthView(hero||{hp:maxHp,maxHp,shiny:p.shiny}),status:hero?.status},level:p.level,accent:view(p.id).accent,xp:p.xp,expCurrent:p.xp-floor,expRequired:next-floor,progress:p.level===100?1:(p.xp-floor)/(next-floor),foe:b?{...view(b.foe.id),level:b.foe.level,...healthView(b.foe),status:b.foe.status}:null,slots,canEditSlotLocks:this.canEditSlotLocks(now),battle:b?{kind:b.kind,storyId:b.storyId||null,turn:b.turn,captureAttempts:b.captureAttempts,boss:b.kind==='trainer'?this.battleBoss(b).name:null,foeIndex:b.kind==='trainer'?Math.min(b.foeIndex,this.battleBoss(b).team.length-1):b.foeIndex,teamSize:b.kind==='trainer'?this.battleBoss(b).team.length:null}:null,pendingChallenge:this.data.pendingChallenge?{...this.data.pendingChallenge,name:this.challengeName(this.data.pendingChallenge.index)}:null,animation:this.data.animation,capture:this.data.captureAnimation||null,limits,outputTokens:this.data.outputTokens,workTokens:this.data.workTokens,generation:this.maxGeneration(),caughtCount:Object.keys(this.data.caught).filter(id=>Number(id)<=(this.maxGeneration()===1?151:251)).length,seenCount:Object.keys(this.data.seen).length,badges:this.data.badges,champion:this.data.champion,battles:this.data.battles,evolution:this.evolutions(p.uid,now),month:monthOf(now).key};
   }
   panelState(now=Date.now()){
     const hints=collectionHints(this);
