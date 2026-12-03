@@ -141,6 +141,7 @@ class Game {
     const selected=new Set(),savedSlots=Array.isArray(this.data.slots)?this.data.slots:[];
     this.data.slots=Array.from({length:PARTY_SIZE},(_,i)=>{const uid=savedSlots[i],p=this.data.owned[uid];if(!p||selected.has(uid)||species.get(p.id)?.generation>this.maxGeneration())return null;selected.add(uid);return uid;});
     this.data.collectionPartyPending??=saved.version===2;
+    if(!Array.isArray(this.data.collectionPartyJoined))delete this.data.collectionPartyJoined;
     if(!selected.size){const uid=this.data.owned[this.data.activeId]?this.data.activeId:Object.keys(this.data.owned).map(Number)[0];this.data.slots[0]=uid;}
     if(!this.data.slots.includes(this.data.activeId))this.data.activeId=this.data.slots.find(uid=>uid!==null&&!this.isBoarded(uid))||this.data.slots.find(uid=>uid!==null);
     for(const b of [this.data.battle,this.data.suspendedWild])battleEngine.restoreAppearance(b);
@@ -419,15 +420,22 @@ class Game {
     return false;
   }
   placeAcquiredPartner(uid){
-    const slots=this.data.battle?.previousTrainingParty?.slots||this.data.slots;
-    const empty=slots.indexOf(null);
-    if(empty!==-1&&!slots.includes(uid))slots[empty]=uid;
-    this.data.collectionPartyPending=true;
+    const d=this.data,slots=d.battle?.previousTrainingParty?.slots||d.slots;
+    const occupied=slots.indexOf(uid),slot=occupied===-1?slots.indexOf(null):occupied;
+    if(slot!==-1){
+      slots[slot]=uid;
+      d.collectionPartyJoined=(d.collectionPartyJoined||[]).filter(member=>member!==uid&&slots.includes(member));
+      d.collectionPartyJoined.push(uid);
+    }
+    d.collectionPartyPending=true;
   }
   rotateCollectionParty(now){
     const d=this.data;
     if(!d.collectionPartyPending||d.battle||d.suspendedWild||d.pendingChallenge)return false;
     d.collectionPartyPending=false;
+    // A capture can fill a slot and queue collection rotation at the same time.
+    const joined=new Set(d.collectionPartyJoined);
+    delete d.collectionPartyJoined;
     const normalEvolutions=id=>species.get(id).evolutions.filter(e=>levelOnly(e)&&species.get(e.to).generation<=this.maxGeneration());
     const hasMissing=id=>normalEvolutions(id).some(e=>!d.caught[e.to]||hasMissing(e.to));
     const activeSpecies=new Set(d.slots.map(uid=>d.owned[uid]?.id));
@@ -437,7 +445,7 @@ class Game {
     let changed=false;
     for(const [slot,uid] of d.slots.entries()){
       const old=d.owned[uid];
-      if(!old||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||normalEvolutions(old.id).length)continue;
+      if(!old||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||normalEvolutions(old.id).length)continue;
       const index=candidates.findIndex(p=>!activeSpecies.has(p.id));
       if(index<0)break;
       const [next]=candidates.splice(index,1);
@@ -878,9 +886,8 @@ class Game {
       if(this.daycareSelection?.includes(replacementUid))this.daycareSelection=this.daycareSelection.filter(member=>member!==replacementUid);
       delete this.data.owned[replacementUid];
       this.log(`${species.get(p.id).name} Lv.${p.level} 합류 · Lv.${old.level} 동료를 자연으로 돌려보냈어요.`,'release',p.id,now);
-      if(!this.data.slots.includes(uid))this.placeAcquiredPartner(uid);
-      this.data.collectionPartyPending=true;
-    }else this.placeAcquiredPartner(uid);
+    }
+    this.placeAcquiredPartner(uid);
     return true;
   }
   tick(now=Date.now()){

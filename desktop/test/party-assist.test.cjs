@@ -3,6 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {Adventure:PC}=require('../adventure.cjs'),{Adventure:Android}=require('../../mobile/adventure.cjs');
 const {existing}=require('./helpers/kanto-fixture.cjs');
 const W=require('../../shared/kanto-map.json'),{xpAt}=require('../pokemon.cjs');
+const {combatant}=require('../battle.cjs');
 const now=Date.parse('2026-12-02T05:00:00Z');
 const clock=g=>Math.max(now,g.nextTick,g.data.switchUntil||0);
 function finishDialogue(g){
@@ -14,7 +15,48 @@ function finishDialogue(g){
  }
  return clock(g);
 }
+function catchWild(g,id,level){
+ const start=clock(g);
+ g.random=()=>0;
+ assert.notEqual(g.newWild(start),false);
+ const foe=g.data.battle.foe=combatant(id,level);
+ foe.hp=1;
+ assert.ok(g.capture(start));
+ return clock(g);
+}
 for(const [platform,Type] of [['PC',PC],['Android',Android]]){
+ for(const id of [132,133])test(platform+' keeps a newly caught partner in the first vacant slot through the immediate collection rotation ('+id+')',()=>{
+  let g=existing(Type,now);
+  const lead=g.addPokemon(16,16,'fixture',now),candidate=g.addPokemon(10,5,'fixture',now);
+  g.data.slots=[lead,null,25,null,null,null];g.data.activeId=lead;
+  const original=id===133?g.addPokemon(id,5,'fixture',now):null;
+  const settledAt=catchWild(g,id,21);
+  if(original){assert.equal(g.data.pendingBattle.evolutionCapture,true);assert.equal(g.data.pendingBattle.replacementUid,undefined);}
+  assert.equal(g.data.slots[1],null);
+  assert.ok(g.tick(settledAt));
+  const joined=g.data.slots[1];
+  assert.equal(g.data.owned[joined].id,id);
+  g=new Type(g.data,settledAt,{random:()=>0});
+  g.rotateCollectionParty(clock(g));
+  assert.equal(g.data.slots[1],joined);
+  assert.equal(g.data.slots[2],candidate);
+  if(original)assert.ok(g.data.owned[original]);
+  // A later evolution can still trigger the normal collection rotation.
+  const other=g.addPokemon(13,5,'fixture',now);
+  const member=g.data.owned[lead];member.level=20;member.xp=xpAt(16,20);
+  assert.ok(g.evolve(lead,17,clock(g)));
+  assert.ok(g.rotateCollectionParty(clock(g)));
+  assert.equal(g.data.slots[1],other);
+ });
+ test(platform+' keeps a new wild catch in reserve when all six training slots are occupied',()=>{
+  const g=existing(Type,now),slots=[16,19,21,23,27,29].map(id=>g.addPokemon(id,5,'fixture',now));
+  g.data.slots=[...slots];g.data.activeId=slots[0];
+  const settledAt=catchWild(g,132,20);
+  assert.ok(g.tick(settledAt));
+  assert.equal(g.data.owned[132].origin,'catch');
+  g.rotateCollectionParty(clock(g));
+  assert.deepEqual(g.data.slots,slots);
+ });
  test(platform+' fills new party slots in acquisition order, then rotates eligible slots by dex number at the next safe boundary',()=>{
   const g=existing(Type,now),d=g.data;
   for(const id of [17,19,10,7,1])g.addPokemon(id,5,'gift',now);
