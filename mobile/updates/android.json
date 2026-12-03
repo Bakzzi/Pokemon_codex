@@ -1,8 +1,8 @@
 {
   "package": "io.github.bakzzi.pokemonidle",
-  "versionCode": 112,
-  "versionName": "0.1.110",
-  "url": "https://github.com/Bakzzi/Pokemon_codex/releases/download/android-v0.1.110/Pokemon-Idle-0.1.110.apk",
-  "bytes": 11882930,
-  "sha256": "1f2452468d11627f496a9100b48d652fb524cff984e432b99d91940522ea3676"
+  "versionCode": 113,
+  "versionName": "0.1.111",
+  "url": "https://github.com/Bakzzi/Pokemon_codex/releases/download/android-v0.1.111/Pokemon-Idle-0.1.111.apk",
+  "bytes": 11884142,
+  "sha256": "cc8d83ce298ad16b2dd5082b2c61d68fd0d84c0fe2d8d0fbb4ddd4f14a45fc05"
 }
