@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {Adventure:PC}=require('../adventure.cjs'),{Adventure:Android}=require('../../mobile/adventure.cjs');
 const {existing}=require('./helpers/kanto-fixture.cjs');
-const {data}=require('../pokemon.cjs');
+const {data,species}=require('../pokemon.cjs');
 const K=require('../../shared/kanto-journey.cjs'),J=require('../../shared/johto.cjs');
 const W=require('../../shared/kanto-map.json'),JW=require('../../shared/johto-world.cjs');
 const now=Date.parse('2026-12-14T00:00:00Z');
@@ -92,24 +92,29 @@ for(const [label,Type] of Object.entries({PC,Android})){
     }
   });
   for(const id of [8,'j-league']){
-    test(label+' field training only helps after defeat here until a rematch or the level limit for '+id,()=>{
-      const g=prepared(Type,id),d=g.data,rate=g.experienceDivisor(false);
-      assert.ok(g.challenge(id,now));pages(g);
-      g.endChallenge(false,clock(g));pages(g);
-      const initial=d.rematchTraining;
-      assert.ok(initial.ceiling>10);assert.equal(initial.id,id);
-      const saved=new Type(structuredClone(d),clock(g)),w=id===8?saved.data.kantoWorld:saved.data.johtoWorld;
-      saved.data.battle={kind:'wild'};
-      assert.equal(saved.experienceDivisor(true),rate);
-      assert.equal(saved.experienceDivisor(false),1/3);
-      saved.data.challengeDefeats[id]=1;assert.equal(saved.experienceDivisor(false),1/2);
-      saved.data.battle.storyId='event';assert.equal(saved.experienceDivisor(false),rate);
-      delete saved.data.battle.storyId;
-      w.location='elsewhere';assert.equal(saved.experienceDivisor(false),rate);
-      w.location=initial.location;saved.data.owned[saved.data.activeId].level=initial.ceiling;
-      assert.equal(saved.experienceDivisor(false),rate);
-      assert.ok(g.challenge(id,clock(g)));pages(g);assert.equal(d.rematchTraining,undefined);
-      saved.resetSeason(now+40*86400000);assert.equal(saved.data.rematchTraining,undefined);
+    test(label+' keeps normal dex-boosted XP after losses and loading old training saves for '+id,()=>{
+      const foe={id:19,level:30},divisor=Type===PC?2:3;
+      const base=Math.floor(species.get(foe.id).baseExperience*foe.level/7);
+      for(const losses of [1,5,10,11]){
+        const g=prepared(Type,id),d=g.data;
+        d.challengeDefeats[id]=losses-1;
+        assert.ok(g.challenge(id,now));pages(g);
+        g.endChallenge(false,clock(g));pages(g);
+        assert.equal(g.challengeLossCount(id),losses);
+        const count=Object.keys(d.caught).length;
+        assert.ok(count>0);
+        const expected=Math.floor((base+Math.floor(base*count/100))/divisor);
+        const location=(id===8?d.kantoWorld:d.johtoWorld).location;
+        const restored=new Type({...d,rematchTraining:{id,location,ceiling:100}},clock(g));
+        for(const game of [g,restored]){
+          assert.equal(game.challengeLossCount(id),losses);
+          assert.equal(game.experienceBoost().percent,count);
+          assert.equal(!!game.recommendedChallengeParty(id),losses>=10);
+          game.data.battle={kind:'wild',party:{}};
+          assert.equal(game.awardXp(foe,false,clock(game)),expected);
+          assert.equal(game.data.rematchTraining,undefined);
+        }
+      }
     });
   }
   for(const id of ['k-npc-fightingdojo-1','silph-giovanni','j-red']){

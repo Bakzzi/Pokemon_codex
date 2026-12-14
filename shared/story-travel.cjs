@@ -49,6 +49,8 @@ function progressKey(g,target){
 function withStoryTravel(Base){return class StoryTravel extends Base{
  constructor(saved={},now=Date.now(),options={}){
   super(saved,now,options);
+  // Discard only the old training bonus, preserving defeat counts and saved parties.
+  delete this.data.rematchTraining;
   // Let an existing trip finish before choosing the following story destination.
   this.data.storyTravel ||= {enabled:options.storyAuto!==false};
  }
@@ -73,37 +75,15 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   }
   return super.advanceScene(key,now);
  }
- // Only ordinary field training at the site of a defeat benefits. Restore
- // the regular rate on rematch, travel or reaching the opponent's level.
- experienceDivisor(trainer){
-  const d=this.data,r=d.rematchTraining;
-  if(!trainer&&r&&this.isOrdinaryWild(d.battle)&&r.location===state(this)?.location&&
-     !state(this).journey&&d.owned[d.activeId].level<r.ceiling){
-   return this.challengeLossCount(r.id)>=5?1/3:1/2;
-  }
-  return super.experienceDivisor(trainer);
- }
- startChallenge(index,now){
-  const started=super.startChallenge(index,now),b=this.data.battle;
-  if(started&&b&&this.data.rematchTraining?.id===this.challengeAssistId(b))delete this.data.rematchTraining;
-  return started;
- }
  endChallenge(won,now){
-  const b=this.data.battle;
-  if(won&&b&&this.data.rematchTraining?.id===this.challengeAssistId(b))delete this.data.rematchTraining;
   if(!won){
+   const b=this.data.battle;
    actions.rememberLoss(this,b);
    const id=b&&this.challengeAssistId(b),boss=b?.kind==='trainer'&&!b.activityTrainer&&this.challengeAssistBoss(id);
    if(boss&&!b.drawn&&!b.assistDefeatRecorded&&!this.abandoningChallenge){
     const counts=this.data.challengeDefeats||={};
     counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
     b.assistDefeatRecorded=true;
-    const team=boss.team,location=state(this)?.location;
-    if(location&&team.length){
-     const ceiling=Math.max(...team.map(p=>p.level));
-     this.data.rematchTraining={id,location,ceiling};
-     if(this.challengeLossCount(id)===1)this.log('재도전 훈련 · 이곳에서 야생 포켓몬을 상대하면 경험치를 더 받아요.','info',null,now);
-    }
    }
   }
   return super.endChallenge(won,now);
@@ -119,7 +99,6 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  advanceTravel(now){
   const w=state(this),automatic=(w?.journey||w?.blocked)?.storyAuto;
   const changed=super.advanceTravel(now);
-  if(changed&&this.data.rematchTraining?.location!==w.location)delete this.data.rematchTraining;
   // A replan can replace the journey, and arrival can replace it with a
   // checkpoint. Preserve who requested the route across both transitions.
   if(changed&&automatic){
