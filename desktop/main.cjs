@@ -368,12 +368,19 @@ async function safariSmokeTest(){
   win.webContents.on('console-message',(_e,d)=>{if(d.level>=3)errors.push(d.message);});
   try{
     const at=Date.now();game=new Game(new (require('./game.cjs').Game)({},at).data,at,{random:()=>0});
-    game.data.badges=['brock','misty','surge','erika','koga'];game.newWild(at);game.data.animation=null;game.data.switchUntil=0;game.nextTick=at;game.data.workTokens=64624;
+    game.data.badges=['brock','misty','surge','erika','sabrina','koga'];
+    game.data.mobileStory.onboarding='done';game.data.mobileStory.scene=null;
+    game.data.kantoStory.mapAt=game.data.kantoStory.dexAt=at;
+    const W=require('../shared/kanto-world.cjs'),w=W.init(game);
+    Object.assign(w,{location:'safari',position:{...W.snapshot(game).map.points.safari}});
+    w.visited.safari=at;game.data.storyTravel={enabled:false};game.newWild(at);game.data.animation=null;game.data.switchUntil=0;game.nextTick=at;game.data.workTokens=64624;
     publish(true);await wait(120);
     await win.webContents.executeJavaScript("window.buddy.action('challenge','safari-start')");await wait(100);game.tick(Date.now());publish(true);await wait(100);
     check(game.presentation()?.kind==='safari','actual IPC challenge opens Safari dialogue');
-    for(let n=0;n<8&&game.presentation();n++){await win.webContents.executeJavaScript("document.getElementById('story-next').click()");await wait(100);}
-    check(!!game.data.mobileStory.safari.trip,'actual dialogue click starts expedition');
+    for(let n=0;n<8&&game.presentation();n++){
+      game.automaticStoryTick(game.presentation().at+4000);publish(true);await wait(100);
+    }
+    check(!!game.data.mobileStory.safari.trip,'automatic guide starts expedition after admission');
     check(!!snapshot().safari?.active,'actual widget publisher includes Safari state');
     check(await win.webContents.executeJavaScript("!document.getElementById('safari-scene').hidden"),'actual widget shows Safari scene');
     check(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('hero')).display==='none'&&getComputedStyle(document.getElementById('foe')).display==='none'"),'actual widget hides both Pokemon');

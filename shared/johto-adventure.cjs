@@ -9,6 +9,28 @@ const world=require('./johto-world.cjs');
 const {habitatHints,habitatText,wildPercent}=require('../desktop/acquisition.cjs');
 const oddEgg=[172,173,174,236,238,239,240];
 const aquatic=require('./local-habitats.cjs'),habitatData=require('./johto-habitats.json');
+const regionalHabitats=new Set(world.places.flatMap(world.poolNames).flatMap(key=>habitatData[key]||[]).map(p=>p.id));
+const regionalEvents=new Set([...oddEgg,...[...J.nodes.values()].flatMap(n=>[n.gift,n.egg,n.pokemon]).filter(Boolean)]);
+const repeatCaptures=new Set([...J.nodes.values()].filter(n=>n.repeatMissing).map(n=>n.pokemon));
+function annotatePreviousRegion(game,collection){
+ // Some families are available here only through an imported parent.
+ // A circular pair of evolution and hatching hints is not a new source.
+ const obtainable=new Set(collection.filter(p=>p.acquisition.wildAllowed||regionalEvents.has(p.id)).map(p=>p.id));
+ let previous;
+ do{
+  previous=obtainable.size;
+  for(const p of collection)if(p.acquisition.routes.some(r=>r.from&&obtainable.has(r.from)))obtainable.add(p.id);
+ }while(previous!==obtainable.size);
+ for(const p of collection){
+  const a=p.acquisition;
+  if(obtainable.has(p.id)||game.canAcquireSpecies?.(p.id)===false)continue;
+  const routes=a.routes.filter(r=>r.kind==='hatch'||r.kind==='evolution');
+  a.routes=routes;
+  a.summary=routes.length?'관동 동료 · '+[...new Set(routes.map(r=>r.kind==='hatch'?'부화':r.special?'특수진화':'진화'))].join(' · '):'관동 첫 모험';
+  a.note=routes.length?'성도에서는 관동 첫 모험에서 데려온 동료가 필요해요.':'관동 첫 모험에서만 얻을 수 있어요. 다음 시즌에 다시 도전해 보세요.';
+  a.requiresTransfer=true;
+ }
+}
 const itemNames={'squirt-bottle':'꼬부기물뿌리개','secret-potion':'비전신약','clear-bell':'크리스탈방울','silver-wing':'은빛날개','rainbow-wing':'무지갯빛날개','ss-ticket':'승선티켓','machine-part':'기계부품','expansion-card':'라디오 확장카드','gs-ball':'GS볼','red-scale':'빨간비늘'};
 itemNames['fishing-rod']='낚싯대';
 function withJohto(Base){return class JohtoAdventure extends Base{
@@ -161,7 +183,11 @@ function withJohto(Base){return class JohtoAdventure extends Base{
  offerLapras(now){return J.active(this)?false:super.offerLapras(now);}
  offerMansion(now){return J.active(this)?false:super.offerMansion(now);}
  offerDevice(now){return J.active(this)?false:super.offerDevice(now);}
- canReserveCapture(id){return J.active(this)?Engine.prototype.canReserveCapture.call(this,id):super.canReserveCapture(id);}
+ canReserveCapture(id){
+  if(!J.active(this))return super.canReserveCapture(id);
+  if(!Engine.prototype.canReserveCapture.call(this,id))return false;
+  return repeatCaptures.has(id)||this.hasRegionalWild(id);
+ }
  captureRequested(id,b){return this.data.battle?.allowDuplicateCapture&&this.data.battle.foe?.id===id||super.captureRequested(id,b);}
  encounterBonus(){
   if(!J.active(this))return super.encounterBonus();if(!this.data.johto?.champion)return null;
@@ -173,6 +199,13 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   const count=J.gyms.filter(n=>J.done(this,n.id)&&(n.id!=='j-clair'||J.done(this,'j-dragon-den'))).length;
   const nextOpponent=J.revisits.find(n=>!J.done(this,n.id))||J.nodes.get('j-red');
   return wildLevelCap(count,!!this.data.johto?.champion,{region:2,gyms:J.gyms,league:J.league,nextOpponent});
+ }
+ hasRegionalWild(id,excluded){
+  if(!regionalHabitats.has(id)||!wildEligible(species.get(id),2,100))return false;
+  // Story-gated habitats open later. Permanent exclusions (including the
+  // previous region's Safari and fossils) never acquire a local wild route.
+  this.permanentWildExclusions ||= new Set((excluded||this.wildOptions().excluded).filter(id=>!J.routeGates.has(id)));
+  return !this.permanentWildExclusions.has(id);
  }
  wildOptions(place){
   const previous=super.wildOptions(place);if(!J.active(this))return previous;
@@ -192,9 +225,9 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   const options=this.wildOptions(),level=this.data.owned[this.data.activeId].level;
   const realChance=new Map(wildDistribution(2,level,options).pokemon.map(p=>[p.id,p.chance]));
   const habitats=habitatHints(this,world,options);
-  const ref=id=>'No.'+id+' '+(this.data.seen[id]?species.get(id).name:'???');
   for(const p of s.collection){
-   const original=p.acquisition,routes=original.routes.filter(r=>r.kind!=='wild'&&!(p.id<152&&J.routeGates.has(p.id)&&r.kind==='event')),wild=wildEligible(species.get(p.id),2,100)&&!J.noWild.has(p.id),gate=J.routeGates.get(p.id),open=!gate||J.done(this,gate);
+   if(this.canAcquireSpecies?.(p.id)===false)continue;
+   const original=p.acquisition,routes=original.routes.filter(r=>!['wild','event','starter'].includes(r.kind)),wild=this.hasRegionalWild(p.id,options.excluded),gate=J.routeGates.get(p.id),open=!gate||J.done(this,gate);
    if(wild){
     const current=realChance.get(p.id)||0;
     const hint=gate==='j-k-blue'?'성도와 관동의 체육관을 모두 통과하면 야생에서 만날 수 있어요.':gate==='j-ship'?'관동에 다시 도착한 뒤 야생에서 만날 수 있어요.':gate==='j-ice-path'?'얼음샛길에 도달한 뒤 야생에서 만날 수 있어요.':gate==='j-ruins'?'알프의유적을 조사한 뒤 야생에서 만날 수 있어요.':gate==='j-park'?'자연공원의 채집대회에 참가한 뒤 야생에서 만날 수 있어요.':J.specialIds.includes(p.id)?'성도의 전설과 관련된 이야기를 따라가 보세요.':'성도에서 모험을 더 진행하면 야생에서 만날 수 있어요.';
@@ -204,11 +237,12 @@ function withJohto(Base){return class JohtoAdventure extends Base{
     routes.unshift({kind:'wild',chance:current,minimumLevel:wildMinimum(species.get(p.id)),text:open?text:hint,...(J.specialIds.includes(p.id)&&open?{note:this.data.caught[p.id]?'포획을 마쳐 추가 출현 보너스가 종료됐어요.':'모험을 진행할수록 포획에 성공할 때까지 더 자주 만날 수 있어요.'}:{})});
    }
    if(wild&&!aquatic.waterAccess(this)&&aquatic.waterOnly(habitatData,p.id)){const r=routes.find(r=>r.kind==='wild');r.note=[aquatic.waterHint,r.note].filter(Boolean).join(' ');}
-   const event=[...J.nodes.values()].some(n=>n.gift===p.id||n.egg===p.id||n.pokemon===p.id)||oddEgg.includes(p.id);
-   if(event&&!routes.some(r=>r.kind==='event'))routes.push({kind:'event',text:'모험 중 특별한 만남으로 동료가 될 수 있어요.'});
-   if(wild||p.id>=152||J.routeGates.has(p.id)){const labels={wild:'야생',event:'이벤트',hatch:'부화',evolution:'진화',starter:'스타팅'};p.acquisition={...original,wildAllowed:wild,routes,summary:[...new Set(routes.map(r=>r.kind==='evolution'&&r.special?'특수진화':labels[r.kind]))].join(' · '),note:wild?'야생 확률은 플레이 중 야생 1회에 만날 확률이에요. 포획 성공률과는 달라요.':routes.every(r=>r.kind==='evolution')?'진화로만 얻을 수 있어요.':'일반 야생에서는 출현하지 않아요.'};}
-   else if(event)p.acquisition={...original,routes};
+   const event=regionalEvents.has(p.id);
+   if(event)routes.push({kind:'event',text:'모험 중 특별한 만남으로 동료가 될 수 있어요.'});
+   const labels={wild:'야생',event:'이벤트',hatch:'부화',evolution:'진화'};
+   p.acquisition={...original,wildAllowed:wild,routes,summary:[...new Set(routes.map(r=>r.kind==='evolution'&&r.special?'특수진화':labels[r.kind]))].join(' · '),note:wild?'야생 확률은 플레이 중 야생 1회에 만날 확률이에요. 포획 성공률과는 달라요.':routes.every(r=>r.kind==='evolution')?'진화로만 얻을 수 있어요.':'일반 야생에서는 출현하지 않아요.'};
   }
+  annotatePreviousRegion(this,s.collection);
   const items=Object.keys(this.data.johto.items).map(key=>({id:'j-'+key,name:key==='fishing-rod'?'낚싯대':itemNames[key],count:1}));
   return {...s,johtoWorld:world.snapshot(this,now),challengeHistory:{1:{badges:[...this.data.badges],champion:this.data.champion,leagueBest:this.data.leagueBest,gymAccess:Array(8).fill(false)}},johto:J.snapshot(this),inventory:[...s.inventory,...items]};
  }

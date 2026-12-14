@@ -78,7 +78,7 @@ function engine(game,b){
   let sim=cache.get(b);
   const boss=b.storyId||(b.kind==='trainer'?b.bossIndex:null);
   if(sim&&b.simBoss===boss)return sim;
-  if(b.sim&&b.simBoss===boss)return attach(game,b,Battle.fromJSON(b.sim));
+  if(b.sim&&b.simBoss===boss)return attach(game,b,ai.restoreBattle(b.sim));
   const active=game.data.activeId,keys=Object.keys(b.party).map(Number).sort((a,c)=>Number(c===active)-Number(a===active));
   const bossData=b.kind==='trainer'?game.battleBoss(b):null;
   const foes=bossData?bossData.team.map((p,i)=>({p,i})).slice(b.foeIndex):[{p:b.foe,i:0}];
@@ -97,7 +97,7 @@ function persist(b,sim){
 }
 function restoreAppearance(b){
   if(!b?.sim)return;
-  const sim=Battle.fromJSON(clone(b.sim));
+  const sim=ai.restoreBattle(clone(b.sim));
   for(const mon of sim.p1.pokemon){const p=b.party[Number(mon.name.slice(1))];if(p)p.appearance=appearance(mon);}
   const foe=sim.p2.active[0];
   if(foe.fainted&&b.kind==='trainer'&&foe.name!=='f'+b.foeIndex&&b.foe.hp>0)delete b.foe.appearance;
@@ -420,8 +420,23 @@ function switchWait(game,b,uid){
   return null;
 }
 function canSwitch(game,b,uid){return !switchWait(game,b,uid);}
+function freeReplacement(game,b){
+  const sim=cache.get(b)||(b.sim?engine(game,b):null);
+  if(!sim||sim.ended)return false;
+  if(sim.requestState)return sim.requestState==='switch';
+  // After a first-moving knockout the old move can still be in the queue.
+  // pump() stops at that cancelled action before the next legal choice.
+  const action=sim.queue.list.find(a=>['move','switch','instaswitch'].includes(a.choice)||a.buddyItem||a.buddyCapture);
+  return !action||action.choice==='instaswitch'||action.choice==='move'&&
+    (!action.pokemon.isActive||action.pokemon.fainted||action.pokemon.hp<=0);
+}
 function addPartner(game,b,uid){
-  if(b.party[uid])return;
+  if(b.party[uid]){
+    // A voluntary switch during the opening presentation still belongs to
+    // the old lead. Persist it before select() changes the displayed leader.
+    if(!b.sim&&b.party[game.data.activeId]?.hp>0)persist(b,engine(game,b));
+    return;
+  }
   const sim=engine(game,b),saved=game.memberCombatant(game.data.owned[uid]);
   const set=setFor(saved,'u'+uid),mon=sim.p1.addPokemon(set);
   if(!mon)throw new Error('The native party is full');
@@ -455,4 +470,4 @@ function tryCatch(rate,hp,maxHp,status,random=Math.random,bonus=0){
   while(checks<4&&Math.floor(random()*65536)<threshold)checks++;
   return {caught:checks===4,shakes:Math.min(checks,3),a};
 }
-module.exports={protocol,protocolLines,bestPartner,recommendedParty,matchupScore,combatant,abilityFor,step,canSwitch,switchWait,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};
+module.exports={protocol,protocolLines,bestPartner,recommendedParty,matchupScore,combatant,abilityFor,step,canSwitch,switchWait,freeReplacement,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};

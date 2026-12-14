@@ -12,9 +12,9 @@ test('movement compensation adds one banked cell while preserving an active trip
 });
 test('background round trips and monthly reset preserve the one-time receipt',()=>{
  const g=new A({},now),p=new P(g);p.resume(now);p.observe({touches:0});p.claimMovementFixReward(now);
- const r=JSON.parse(c.MobileBackground.run(JSON.stringify({format:1,game:g.data,mobile:p.checkpoint()}),{touches:1,usageActive:true,usageMillis:0},now+1000,0));assert.ok(r.changed);assert.equal(r.save.mobile.movementFixRewardClaimed,true);assert.equal(r.save.game.mapTravel.bank,6002);
- const h=new A(r.save.game,now+1000),q=new P(h,r.save.mobile);assert.equal(q.claimMovementFixReward(now+1000),false);h.resetSeason(now+2000);assert.equal(q.claimMovementFixReward(now+2000),false);assert.equal(h.data.mapTravel.bank,6002);
- q.catchUp({touches:1,usageActive:false,usageMillis:0},now+43200000,0);assert.equal(h.data.mapTravel.bank,6002);const loaded=new P(new A(plain(h.data),now+43200000),plain(q.checkpoint()));assert.equal(loaded.claimMovementFixReward(now+43200000),false);
+ const r=JSON.parse(c.MobileBackground.run(JSON.stringify({format:1,game:g.data,mobile:p.checkpoint()}),{touches:1,usageActive:true,usageMillis:0},now+1000,0));assert.ok(r.changed);assert.equal(r.save.mobile.movementFixRewardClaimed,true);assert.equal(r.save.game.mapTravel.bank,6006);
+ const h=new A(r.save.game,now+1000),q=new P(h,r.save.mobile);assert.equal(q.claimMovementFixReward(now+1000),false);h.resetSeason(now+2000);assert.equal(q.claimMovementFixReward(now+2000),false);assert.equal(h.data.mapTravel.bank,6006);
+ q.catchUp({touches:1,usageActive:false,usageMillis:0},now+43200000,0);assert.equal(h.data.mapTravel.bank,6006);const loaded=new P(new A(plain(h.data),now+43200000),plain(q.checkpoint()));assert.equal(loaded.claimMovementFixReward(now+43200000),false);
 });
 test('compensation rejects invalid clocks and never grants PC a mobile resource',()=>{
  const g=new A({},now),p=new P(g);for(const t of [-1,1.5,NaN,Infinity])assert.equal(p.claimMovementFixReward(t),false);assert.equal(g.data.mapTravel,undefined);

@@ -56,7 +56,12 @@ class CodexReader {
   directoryAllowed(name){return /^\d{2,4}$/.test(name);}
   fileAllowed(name){return name.startsWith('rollout-')&&name.endsWith('.jsonl');}
   identity(full){return crypto.createHash('sha256').update(path.basename(full)).digest('hex').slice(0,24);}
-  deliver(line,cursor,baseline,now){const event=selectEvent(line);if(event)this.game.observe(cursor.id,event,{baseline,now});}
+  deliver(line,cursor,baseline,now){
+    const event=selectEvent(line);if(!event)return;
+    const newSession=cursor.since!==undefined;
+    if(newSession&&Date.parse(event.timestamp)<=cursor.since)baseline=true;
+    this.game.observe(cursor.id,event,{baseline,now,newSession});
+  }
   async discover(now) {
     const found=[],inventory=this.inventory,reader=this;
     async function walk(dir,depth) {
@@ -71,8 +76,11 @@ class CodexReader {
             const changed=!previous||stat.size!==previous.size||stat.mtimeMs!==previous.mtime;
             // Windows can leave mtime unchanged while Codex keeps a rollout open.
             const activity=changed?Math.max(await recordTime(full,stat.size,now),previous&&stat.size!==previous.size?now:stat.mtimeMs):previous.activity;
-            found.push({full,activity,baselineEnd:previous?Math.min(previous.size,stat.size):stat.size});
-            inventory.set(full,{size:stat.size,mtime:stat.mtimeMs,activity});
+            // A rollout created between rescans can already contain the entire
+            // job. Read it from byte zero, excluding records from before launch.
+            const since=previous?previous.since:reader.lastScan?reader.startedAt:undefined;
+            found.push({full,activity,since,baselineEnd:since!==undefined?0:previous?Math.min(previous.size,stat.size):stat.size});
+            inventory.set(full,{size:stat.size,mtime:stat.mtimeMs,activity,since});
           } catch {}
         }
       }
@@ -84,15 +92,15 @@ class CodexReader {
     for(const filename of inventory.keys())if(!existing.has(filename))inventory.delete(filename);
     const keep=new Set(found.slice(0,64).map(x=>x.full));
     for(const filename of this.files.keys()) if(!keep.has(filename)) this.files.delete(filename);
-    for(const {full,baselineEnd} of found.slice(0,64)) if(!this.files.has(full)) {
+    for(const {full,baselineEnd,since} of found.slice(0,64)) if(!this.files.has(full)) {
       const id=this.identity(full);
-      this.files.set(full,{id,offset:0,carry:'',decoder:new StringDecoder('utf8'),initial:true,baselineEnd});
+      this.files.set(full,{id,offset:0,carry:'',decoder:new StringDecoder('utf8'),initial:true,baselineEnd,since});
     }
     this.lastScan=now; this.status.files=this.files.size;
   }
   async poll(now=Date.now()) {
     if(this.busy) return;
-    this.busy=true;
+    this.busy=true;this.startedAt??=now;
     try {
       if(!this.lastScan||now-this.lastScan>=SCAN_MS) await this.discover(now);
       let readable=0;
@@ -130,7 +138,7 @@ class CodexReader {
       }
       this.status.connected=readable>0;
       if(readable)this.status.error=null;
-    } catch(error) {this.status.connected=false;this.status.error=error.code==='ENOENT'?'Codex의 첫 작업을 기다려요':'Codex 기록 읽기 권한을 확인해 주세요';}
+    } catch(error) {if(error.code==='ENOENT')this.lastScan=now;this.status.connected=false;this.status.error=error.code==='ENOENT'?'Codex의 첫 작업을 기다려요':'Codex 기록 읽기 권한을 확인해 주세요';}
     finally {this.busy=false;}
   }
 }

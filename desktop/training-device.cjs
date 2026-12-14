@@ -2,6 +2,7 @@
 // FRLG Rocket Hideout grunt / Giovanni parties, plus the Yellow Jessie-James party.
 // Story victories are separate from the Viridian Gym badge.
 const {learnedMoves,species}=require('./pokemon.cjs');
+const {limitedById}=require('./consumables.cjs');
 const battles=Object.assign(Object.create(null),{
   'rocket-grunt':{id:'rocket-grunt',name:'로켓단 조무래기',stage:1,kind:'story',team:[{id:20,level:20},{id:41,level:20}]},
   'rocket-duo':{id:'rocket-duo',name:'로이·로사',stage:2,kind:'story',team:[{id:109,level:25},{id:52,level:25},{id:23,level:25}]},
@@ -43,13 +44,25 @@ function hasLearnedLevel(game,p){
   const reachedLevel=Math.max(p?.level||0,previous?.from||0);
   return !!(has(game)&&lesson&&lesson.from===p.id&&Number.isInteger(lesson.before)&&lesson.before>=1&&Number.isInteger(lesson.level)&&lesson.level>lesson.before&&lesson.level<=reachedLevel&&Number.isSafeInteger(lesson.at)&&lesson.at>=game.data.trainingDevice.obtainedAt&&species.get(p.id)?.evolutions.some(e=>e.trigger===2));
 }
+function reserveForMissingEvolution(game,rule){
+  const item=limitedById.get(rule.item),d=game.data;
+  if(!item||!d.caught[rule.to])return false;
+  const missing=item.evolutions.filter(id=>!d.caught[id]).length;
+  const stock=d.inventory[item.id]||0,awarded=d.evolutionItemTotals?.[item.id]??stock;
+  return missing>0&&stock+Math.max(0,item.limit-awarded)<=missing;
+}
 function queueEvolutions(game,now,records=Object.values(game.data.owned)){
   for(const p of records){
     if(!p.deviceLevelUp?.autoPending||!hasLearnedLevel(game,p))continue;
     const rule=species.get(p.id).evolutions.find(e=>e.trigger===2&&species.get(e.to)?.generation<=game.maxGeneration());
     if(!rule)continue;
     const lesson=p.deviceLevelUp;
-    if(game.requestAction('evolve',{id:p.uid,to:rule.to},now)){lesson.autoPending=false;return true;}
+    // Keep earned eligibility even if an explicit choice owns this individual,
+    // or a duplicate would consume the last tool for an unregistered branch.
+    if(game.data.pendingActions.some(a=>a.kind==='evolve'&&a.uid===p.uid)||reserveForMissingEvolution(game,rule)){
+      lesson.autoPending=false;continue;
+    }
+    if(game.requestAction('evolve',{id:p.uid,to:rule.to,deviceAuto:true},now)){lesson.autoPending=false;return true;}
   }
   return false;
 }
@@ -96,4 +109,4 @@ function snapshot(game){
       return {...b,name:revealed?b.name:'???',team:revealed?b.team.map(p=>({...p,name:species.get(p.id).name})):[],revealed,levelsKnown:game.challengeLevelsKnown(b.id,!!d[progressKeys[b.id]]),done:!!d[progressKeys[b.id]],available:canChallenge(game,b.id)};
     })};
 }
-module.exports={battles,rocketOrder,nextRocket,init,has,routeOpen,hasLearnedLevel,learnedLevel,queueEvolutions,requirements,canClaim,canChallenge,win,awardFlute,claim,snapshot};
+module.exports={battles,rocketOrder,nextRocket,init,has,routeOpen,hasLearnedLevel,learnedLevel,queueEvolutions,reserveForMissingEvolution,requirements,canClaim,canChallenge,win,awardFlute,claim,snapshot};

@@ -7,13 +7,18 @@
 </section><p id="app-notice" role="status"></p></main>
 <section id="panel-wrap" hidden><button id="back">‹ 모험으로</button><iframe id="panel" src="panels.html" title="도감"></iframe></section>
 <dialog id="settings"><h2>모험 설정</h2><p>폰 사용 20초마다 행동 1회를 받아요. 1시간 연속 사용하면 행동 1회를 더 받아요.</p><button id="touch-settings-open" aria-describedby="touch-status">터치 기록 켜기</button><p id="touch-status">터치 기록 · 꺼짐</p><hr><h3>자동 업데이트</h3><p id="update-status">새 버전은 자동으로 확인하고 설치해요.</p><button id="install-permission">앱 업데이트 설치 허용</button><button id="update-check">지금 확인</button><button id="update-confirm" hidden>시스템 설치 화면 열기</button><hr><small id="version"></small><p class="credit">원작 모모찡 · momozzing<br>Pokémon © Nintendo / Creatures / GAME FREAK<br>비공식 비영리 팬 프로젝트 · MIT<br>전투 엔진 Pokémon Showdown / @pkmn (MIT)<br>로이·로사 도트 Monicaccina (Ody-chan)</p><hr><button id="reset-open" class="danger-button">완전 초기화</button><button id="settings-close">닫기</button></dialog>
+<dialog id="save-error" aria-labelledby="save-error-title" aria-describedby="save-error-message">
+  <h2 id="save-error-title">모험을 잠시 멈췄어요</h2>
+  <p id="save-error-message" role="alert"></p>
+  <button id="save-retry" type="button">다시 저장</button>
+</dialog>
 <dialog id="touch-guide" aria-labelledby="touch-guide-title">
   <div class="touch-guide-header">
     <h2 id="touch-guide-title">터치 기록</h2>
     <button id="touch-guide-close" type="button">닫기</button>
   </div>
   <p id="touch-guide-status" role="status">꺼짐</p>
-  <p>다른 앱의 버튼 누르기, 스크롤, 입력란 변경을 세어요. 3,000회마다 지도 한 칸을 이동해요. 횟수만 이 기기에 저장해요.</p>
+  <p>다른 앱의 버튼 누르기, 스크롤, 입력란 변경을 세어요. 처음엔 1,000회마다 한 칸 이동해요. 도감을 채울수록 이동이 빨라져요. 횟수만 이 기기에 저장해요.</p>
   <section id="touch-enable-steps" class="touch-guide-card" aria-labelledby="touch-enable-title">
     <h3 id="touch-enable-title">접근성에서 사용 켜기</h3>
     <p><strong>설치된 앱</strong> 또는 <strong>다운로드한 앱</strong>에서 <strong>포켓몬 작은 모험 · 터치 기록</strong>을 열고 <strong>사용</strong>을 켜세요. 확인 창이 뜨면 <strong>허용</strong>을 누르세요.</p>

@@ -12,5 +12,5 @@ class PC extends Android {
  constructor(saved={},now=Date.now(),options={}){super(saved,now,{...options,platform:'desktop'});}
  tick(now=Date.now()){return this.presentation()?this.sceneTick(now):super.tick(now);}
 }
-for(const name of ['snapshot','observe'])Object.defineProperty(PC.prototype,name,Object.getOwnPropertyDescriptor(Desktop.prototype,name));
+for(const name of ['snapshot','creditWork'])Object.defineProperty(PC.prototype,name,Object.getOwnPropertyDescriptor(Desktop.prototype,name));
 module.exports={PC,Android};

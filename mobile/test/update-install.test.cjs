@@ -77,7 +77,7 @@ test('full game reset preserves phone-use statistics and discards only the prior
 test('parked app displays and banks touches without granting battles or experience',()=>{
   const f=fixture();f.run("game.requestAction('story-travel',false)");f.start();const before=f.snapshot().game;
   for(const touches of [9,10,20,25000]){f.status.touches=touches;f.tick();f.advance(10000);}
-  const after=f.snapshot().game;assert.equal(after.mapTravel.bank,before.mapTravel.bank+50000);assert.deepEqual({...after,mapTravel:null},{...before,mapTravel:null});assert.equal(f.snapshot().mobile.consumed,0);assert.equal(f.snapshot().mobile.usageConsumed,0);
+  const after=f.snapshot().game;assert.equal(after.mapTravel.bank,before.mapTravel.bank+150000);assert.deepEqual({...after,mapTravel:null},{...before,mapTravel:null});assert.equal(f.snapshot().mobile.consumed,0);assert.equal(f.snapshot().mobile.usageConsumed,0);
 });
 test('opening the app grants one movement compensation and preserves its receipt through reload and full reset',()=>{
  const f=fixture();f.start();let s=f.stored();assert.equal(s.game.mapTravel.bank,6000);assert.equal(s.mobile.movementFixRewardClaimed,true);assert.equal(f.run('notice'),'업데이트 보상으로 이동 자원 1개를 받았어요.');
@@ -102,8 +102,24 @@ test('a ready update stops queued lock catch-up before another action is spent',
   const f=fixture();f.status.usageActive=true;f.status.usageMillis=10000000;f.start();const consumed=f.snapshot().mobile.usageConsumed;assert.ok(f.timers.length);
   f.status.updateReady=true;f.timers.shift()();assert.equal(f.snapshot().mobile.usageConsumed,consumed);assert.equal(f.stored().mobile.usageConsumed,consumed);assert.equal(f.calls.at(-1),'install');
 });
-test('failed atomic save prevents installation and further game actions',()=>{
-  const f=fixture();f.start();f.setSaveOk(false);f.status.updateReady=true;f.calls.length=0;f.tick();assert.deepEqual(f.calls,['save']);assert.equal(f.snapshot().fatal,true);f.tick();assert.deepEqual(f.calls,['save']);
+test('failed atomic save is visible, stops installation and retries the original battle before applying',()=>{
+  const f=fixture();f.start();const before=structuredClone(f.stored());f.run('game.newWild(Date.now())');
+  const battle=f.snapshot().game.battle;
+  f.setSaveOk(false);f.status.updateReady=true;f.calls.length=0;f.tick();
+  assert.deepEqual(f.calls,['save']);assert.equal(f.snapshot().fatal,true);assert.deepEqual(f.stored(),before);
+  assert.equal(f.run("$('save-error').open"),true);assert.match(f.run("$('app-notice').textContent"),/저장 공간/);
+  assert.equal(f.run('mobileBack()'),true);f.advance(60000);f.tick();assert.deepEqual(f.calls,['save']);
+  f.run("$('save-retry').onclick()");assert.deepEqual(f.calls,['save','save']);assert.deepEqual(f.stored(),before);
+  f.setSaveOk(true);f.run("$('save-retry').onclick()");
+  assert.equal(f.run("$('save-error').open"),false);assert.equal(f.calls.at(-1),'install');
+  assert.equal(f.calls.filter(c=>c==='install').length,1);
+  assert.deepEqual(f.stored().game.battle,battle);assert.equal(f.snapshot().fatal,false);
+});
+test('retry cannot overwrite a later background checkpoint with the failed UI snapshot',()=>{
+  const f=fixture();f.start();f.setSaveOk(false);f.status.updateReady=true;f.tick();
+  f.stored().game.fixtureMarker='new background snapshot';
+  f.setSaveOk(true);f.run("$('save-retry').onclick()");
+  assert.equal(f.stored().game.fixtureMarker,'new background snapshot');assert.equal(f.calls.at(-1),'install');
 });
 test('missing install permission allows play, then installation starts as soon as permission is granted',()=>{
   const f=fixture();f.status.updateReady=true;f.status.canInstall=false;f.start();assert.equal(f.calls.includes('install'),false);assert.equal(f.snapshot().active,true);

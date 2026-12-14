@@ -3,13 +3,18 @@ const walking=require('../desktop/map-walk.js');
 const steps=require('./step-travel.cjs');
 const friendship=require('./friendship.cjs');
 const same=(a,b)=>a.x===b.x&&a.y===b.y;
-const minimum=10,maximum=20;
+const minimum=10,maximum=20,repeat=3;
 const isRoad=id=>/^(?:j-(?:k-)?)?route-?\d+$/.test(id);
 function progress(state,random=Math.random){
  if(!isRoad(state.location))return null;
  const saved=state.roadProgress?.location===state.location?state.roadProgress:null;
- const required=Number.isInteger(saved?.required)&&saved.required>=minimum&&saved.required<=maximum?saved.required:minimum+Math.min(maximum-minimum,Math.max(0,Math.floor(random()*(maximum-minimum+1))));
- return state.roadProgress={location:state.location,completed:Math.max(0,Math.min(required,Math.floor(saved?.completed)||0)),required};
+ // Keep the quota fixed on reload and retarget. Only a finished stretch
+ // qualifies for the shorter return trip, including when a gate intervenes.
+ const valid=saved?.required===repeat||Number.isInteger(saved?.required)&&saved.required>=minimum&&saved.required<=maximum;
+ const required=valid?saved.required:state.clearedRoads?.[state.location]?repeat:minimum+Math.min(maximum-minimum,Math.max(0,Math.floor(random()*(maximum-minimum+1))));
+ const completed=Math.max(0,Math.min(required,Math.floor(saved?.completed)||0));
+ if(completed===required)(state.clearedRoads||={})[state.location]=true;
+ return state.roadProgress={location:state.location,completed,required};
 }
 function plan(map,from,to,open,cross=()=>true){
  const transit=p=>map.transits?.find(t=>same(t,p));
@@ -80,7 +85,9 @@ function advance(game,state,now){
 }
 function encounterEnded(state,b,random){
  if(!b||b.kind!=='wild'||b.storyId||b.travelCounted||b.location!==state.location||!isRoad(state.location))return false;
- b.travelCounted=true;const p=progress(state,random);p.completed=Math.min(p.required,p.completed+1);return true;
+ b.travelCounted=true;const p=progress(state,random);p.completed=Math.min(p.required,p.completed+1);
+ if(p.completed===p.required)(state.clearedRoads||={})[state.location]=true;
+ return true;
 }
 function snapshot(state,random){
  const p=progress(state,random);return {roadProgress:p?{...p}:null,journey:state.journey?{destination:state.journey.destination,name:state.journey.name}:null,blocked:!!state.blocked};

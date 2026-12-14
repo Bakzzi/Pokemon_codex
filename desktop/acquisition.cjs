@@ -1,10 +1,11 @@
 'use strict';
-const {data,species,wildDistribution,wildEligible,wildMinimum}=require('./pokemon.cjs');
+const {data,species,wildDistribution,wildEligible,wildMinimum,possibleEvolution}=require('./pokemon.cjs');
 const nursery=require('./daycare.cjs');
 const world=require('../shared/kanto-world.cjs');
 const aquatic=require('../shared/local-habitats.cjs'),habitatData=require('../shared/kanto-habitats.json');
 const parents=new Map(),breedingCache=new Map(),habitatCache=new WeakMap();
 for(const p of data.pokemon)for(const rule of p.evolutions){
+  if(!possibleEvolution(p,rule))continue;
   if(!parents.has(rule.to))parents.set(rule.to,[]);
   parents.get(rule.to).push({from:p.id,...rule});
 }
@@ -55,11 +56,13 @@ function collectionHints(game){
   const generation=game.maxGeneration(),activeLevel=game.data.owned[game.data.activeId].level;
   const options=game.wildOptions(),distribution=wildDistribution(generation,activeLevel,options),chances=new Map(distribution.pokemon.map(p=>[p.id,p.chance]));
   const local=!!options.habitat,habitats=local&&world.active(game)?habitatHints(game,world,options):null;
+  // The next badge can lift a temporary cap, but not the regional ceiling.
+  const ceiling=local&&generation===1?world.maximumLocalLevel:100;
   const eggs=breedingRoutes(generation),owned=new Set(Object.values(game.data.owned).map(p=>p.id));
   const ref=id=>'No.'+id+' '+(game.data.seen[id]?species.get(id).name:'???');
   const result=new Map();
   for(const p of data.pokemon.filter(p=>p.generation<=generation)){
-    const routes=[],wildAllowed=wildEligible(p,generation,100),minimum=wildMinimum(p),chance=chances.get(p.id)||0;
+    const routes=[],wildAllowed=wildEligible(p,generation,ceiling),minimum=wildMinimum(p),chance=chances.get(p.id)||0;
     if(wildAllowed){
       const elsewhere=habitatText(habitats?.get(p.id),4);
       const text=chance>0?'현재 '+wildPercent(chance)+' 확률로 야생에서 출현.':elsewhere||

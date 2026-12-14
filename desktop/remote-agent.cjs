@@ -8,8 +8,8 @@ function runAgent(CodexReader,ClaudeReader){
   const send=value=>process.stdout.write(JSON.stringify({v:1,...value})+'\n');
   process.stdout.on('error',()=>process.exit(0));
   let initial=new Map(),live=[],busy=false;
-  const sink=agent=>({observe(id,event,{baseline,activityId=id}){
-    const value={kind:'event',id,event,baseline,agent,activityId};
+  const sink=agent=>({observe(id,event,{baseline,activityId=id,newSession=false}){
+    const value={kind:'event',id,event,baseline,agent,activityId,newSession};
     if(!baseline){live.push(value);return;}
     const key=id+':'+(event.payload.type==='token_count'?'tokens':'phase');initial.set(key,value);
   }});

@@ -1,7 +1,13 @@
 'use strict';
 // Mobile map distance is independent of battle activity and lock-time credits.
 const walking=require('../desktop/map-walk.js'),cost=6000;
-const touchesPerCell=3000,unitsPerTouch=cost/touchesPerCell;
+// One cell always costs 6,000 internal units. Previously earned balances and
+// in-flight reservations never change when the permanent dex reaches a tier.
+const touchesPerCell=1000;
+function touchPrice(game){
+ const n=game.experienceBoost().count;
+ return n>=251?400:n>=151?500:n>=100?600:n>=50?750:touchesPerCell;
+}
 const actionsPerResource=10;
 const friendship=require('./friendship.cjs');
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
@@ -21,7 +27,7 @@ function observe(game,total){
  const saved=game.data.mapTravel;
  const previous=count(saved?.touchesObserved);
  if(total<previous)return false;
- const delta=(total-previous)*unitsPerTouch;
+ const delta=total===previous?0:(total-previous)*(cost/touchPrice(game));
  const moving=hasIntent(game),credit=moving?Math.min(Number.MAX_SAFE_INTEGER,count(saved?.credit)+delta):0;
  const bank=Math.min(Number.MAX_SAFE_INTEGER,count(saved?.bank)+(moving?0:count(saved?.credit)+delta));
  if(saved?.touchesObserved===total&&saved.credit===credit&&saved.bank===bank)return false;
@@ -124,9 +130,10 @@ function advance(game,state,now){
  game.log(state.blocked?'길목에 도착했다. 앞을 지키는 사람과 이야기해 보자.':trip.name+'에 도착했다. 주변을 탐험해 보자.','travel',null,now);return true;
 }
 function snapshot(game,state){
+ const price=touchPrice(game),unitsPerTouch=cost/price;
  const trip=state.journey,bank=count(game.data.mapTravel?.bank),queued=game.data.pendingActions?.some(a=>['travel','world-pass'].includes(a.kind)&&a.useBank)||false;
  const usingBank=queued||!!(trip?.bankLeg||trip?.bankCells>0),remaining=trip?.mode==='steps'?trip.segments.slice(trip.index).filter(s=>!s.arrival).length:null;
  const phase=queued?'queued':game.data.battle?.movementTrainer?'trainer':usingBank&&trainerPending(game)?'trainer-wait':usingBank?'moving':null;
- return {travelMode:'touches',roadProgress:null,movement:{count:Math.floor(bank/cost),remainder:Math.floor(bank%cost/unitsPerTouch),required:touchesPerCell,usingBank,phase},touchProgress:trip&&remaining!==0&&!usingBank?{completed:Math.floor(Math.min(cost,count(game.data.mapTravel?.credit))/unitsPerTouch),required:touchesPerCell,remainingCells:remaining}:null};
+ return {travelMode:'touches',roadProgress:null,movement:{count:Math.floor(bank/cost),remainder:Math.floor(bank%cost/unitsPerTouch),required:price,usingBank,phase},touchProgress:trip&&remaining!==0&&!usingBank?{completed:Math.floor(Math.min(cost,count(game.data.mapTravel?.credit))/unitsPerTouch),required:price,remainingCells:remaining}:null};
 }
-module.exports={cost,touchesPerCell,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,exchangeForActions,departing,trainerPending,handoff,start,migrate,advance,snapshot};
+module.exports={cost,touchesPerCell,touchPrice,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,exchangeForActions,departing,trainerPending,handoff,start,migrate,advance,snapshot};

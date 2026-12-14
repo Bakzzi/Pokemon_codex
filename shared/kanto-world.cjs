@@ -61,6 +61,7 @@ const rows=[
 ];
 const places=rows.map(([id,name,x,y,stage,min,max,habitat,activity])=>({id,name,x,y,stage,min,max,habitat,activity:activity||null}));
 const byId=new Map(places.map(p=>[p.id,p]));
+const maximumLocalLevel=Math.max(...places.map(p=>p.max));
 const townRoads={pallet:['route-1','route-21'],viridian:['route-1','route-2','route-22'],pewter:['route-2','route-3'],cerulean:['route-4','route-5','route-9','route-24'],vermilion:['route-6','route-11'],lavender:['route-8','route-10','route-12'],celadon:['route-7','route-16'],fuchsia:['route-15','route-18','route-19'],saffron:['route-5','route-6','route-7','route-8'],cinnabar:['route-20','route-21'],indigo:['route-23','victory-road']};
 function sources(game,p){return [p,...(townRoads[p.id]||[]).map(id=>byId.get(id)).filter(q=>unlocked(game,q))];}
 function habitat(game,p=current(game)){return merge([...new Set(sources(game,p).map(q=>q.habitat))].map(key=>accessible(habitats[key],waterAccess(game))));}
@@ -192,4 +193,4 @@ function snapshot(game,now=Date.now()){
  return {active:active(game),location:here.id,name:here.name,levels,map,facilities:require('./known-facilities.cjs')(state),manualTravel:!story.modern(game)||!!game.data.kantoStory.mapAt,...journey.snapshot(state,game.random),...(game.platform==='mobile'&&(!story.modern(game)||game.data.kantoStory.mapAt)?require('./step-travel.cjs').snapshot(game,state):{}),position:position(game),checkpoint:checkpoint(game),facing:state.walk?walking.frame(state.walk,state.walk.at+state.walk.duration).direction:'down',walk:active(game)&&state.walk&&now<state.walk.at+state.walk.duration?state.walk:null,pending:selected?.location||null,places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,x:p.x,y:p.y,activity:p.activity,open:unlocked(game,p),visited:!!state.visited[p.id],current:p.id===here.id,levels:range(game,p),reason:reason(game,p)})),links};
 }
 function locationsFor(id){return places.filter(p=>[p,...(townRoads[p.id]||[]).map(id=>byId.get(id))].some(q=>(habitats[q.habitat]||[]).some(h=>h.id===id)));}
-module.exports={places,byId,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={places,byId,maximumLocalLevel,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

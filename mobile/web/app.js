@@ -1,15 +1,49 @@
 'use strict';
 const $=id=>document.getElementById(id),native=window.Android;
 let saved,game,progression,active=false,catchingUp=false,updatePaused=false,ready=false,notice='',fatal=false,lastSave=0,panelTab='collection',panelDetail=false,nativeState={touches:0};
-let touchSettingsPage=null;
-try{saved=JSON.parse(native.load());game=new MobileCore.Adventure(saved.game||{});progression=new MobileProgression(game,saved.mobile);}catch(e){fatal=true;notice='저장을 읽지 못했어요. 기존 데이터는 보존돼요. 앱을 다시 열어 주세요.';$('app-notice').textContent=notice;native.reportError(String(e));}
-function save(){if(fatal)return false;const ok=native.save(JSON.stringify({format:1,game:game.data,mobile:progression.checkpoint(),savedAt:Date.now()}));if(!ok){fatal=true;active=false;notice='진행을 저장하지 못해 모험을 멈췄어요. 저장 공간을 확인해 주세요.';}if(ok)progression.dirty=false;lastSave=Date.now();return ok;}
+let touchSettingsPage=null,lastCommitted;
+function load(){
+  lastCommitted=native.load();
+  return JSON.parse(lastCommitted);
+}
+try{saved=load();game=new MobileCore.Adventure(saved.game||{});progression=new MobileProgression(game,saved.mobile);}catch(e){fatal=true;notice='저장을 읽지 못했어요. 기존 데이터는 보존돼요. 앱을 다시 열어 주세요.';$('app-notice').textContent=notice;native.reportError(String(e));}
+function saveError(){
+  fatal=true;active=false;catchingUp=false;
+  notice='진행을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 저장해 주세요.';
+  $('app-notice').textContent=$('save-error-message').textContent=notice;
+  if(!$('save-error').open)$('save-error').showModal();
+  return false;
+}
+function save(){
+  if(fatal)return false;
+  try{
+    const raw=JSON.stringify({format:1,game:game.data,mobile:progression.checkpoint(),savedAt:Date.now()});
+    if(!native.save(raw))return saveError();
+    lastCommitted=raw;progression.dirty=false;lastSave=Date.now();return true;
+  }catch(e){native.reportError(String(e));return saveError();}
+}
+function retrySave(){
+  if(!$('save-error').open||!native.foreground())return;
+  // Reacquire the current UI generation. A background writer may have made
+  // progress while the player freed space. Never replace a newer snapshot.
+  let current;
+  try{current=native.load();}catch(e){native.reportError(String(e));return saveError();}
+  const changed=current!==lastCommitted;
+  fatal=false;
+  if(!changed&&!save())return;
+  $('save-error').close();
+  if($('reset-confirm').open){$('reset-confirm').close();$('settings').close();}
+  notice=changed?'다른 화면에서 저장한 최신 모험을 불러왔어요.':'다시 저장했어요.';
+  window.mobileLifecycle(true,changed);
+}
+$('save-error').oncancel=e=>e.preventDefault();
+$('save-retry').onclick=retrySave;
 function snapshot(){return {...game.panelState(),scene:game.automaticStoryScene(),phase:'working',source:{connected:true},compact:false,pinned:false,demo:false,notice,remote:{connections:[]}};}
 function formatUsage(millis){const minutes=Math.floor((Number.isFinite(millis)&&millis>0?millis:0)/60000);return Math.floor(minutes/60).toLocaleString('ko-KR')+'시간 '+minutes%60+'분';}
 function publish(){if(fatal){$('app-notice').textContent=notice;return;}const s=snapshot();for(const id of ['battle','panel'])$(id).contentWindow.postMessage({type:'state',state:s},location.origin);renderScene(s);renderActionWallet();$('app-notice').textContent=notice;}
 function openPanel(tab){panelTab=tab;panelDetail=false;$('back').textContent='‹ 모험으로';$('adventure').hidden=true;$('panel-wrap').hidden=false;$('panel').contentWindow.postMessage({type:'tab',tab},location.origin);publish();}
 function back(){if($('reset-confirm').open){$('reset-confirm').close();return true;}if($('touch-guide').open){$('touch-guide').close();return true;}if($('settings').open){$('settings').close();return true;}if(!$('panel-wrap').hidden){if(panelDetail){panelDetail=false;$('back').textContent='‹ 모험으로';$('panel').contentWindow.postMessage({type:'dex-back'},location.origin);return true;}$('adventure').hidden=false;$('panel-wrap').hidden=true;return true;}return false;}
-window.mobileBack=back;
+window.mobileBack=()=>$('save-error').open||back();
 function action(action,value){
   if(fatal||updatePaused)return;
   if(action==='panel'){openPanel(value);return;}
@@ -74,7 +108,7 @@ function resumeTouchGuide(){
 window.mobileLifecycle=function(visible,reload=false){
   if(fatal)return;const now=Date.now();
   if(!visible){refreshNative();active=false;progression.pause(now);save();return;}
-  if(reload){active=false;try{saved=JSON.parse(native.load());game=new MobileCore.Adventure(saved.game||{},now);progression=new MobileProgression(game,saved.mobile);}catch(e){fatal=true;notice='저장을 읽지 못했어요. 기존 데이터는 보존돼요.';native.reportError(String(e));publish();return;}}
+  if(reload){active=false;try{saved=load();game=new MobileCore.Adventure(saved.game||{},now);progression=new MobileProgression(game,saved.mobile);}catch(e){fatal=true;notice='저장을 읽지 못했어요. 기존 데이터는 보존돼요.';native.reportError(String(e));publish();return;}}
   if(progression.claimMovementFixReward(now)){notice='업데이트 보상으로 이동 자원 1개를 받았어요.';if(!save()){publish();return;}}
   refreshNative();resumeTouchGuide();if(applyReadyUpdate())return;
   updatePaused=false;active=true;progression.resume(now);
@@ -106,7 +140,7 @@ $('touch-home-open').onclick=$('touch-settings-open').onclick=openTouchGuide;
 $('touch-guide-close').onclick=()=>$('touch-guide').close();
 $('accessibility-settings').onclick=()=>{touchSettingsPage='accessibility';native.openAccessibilitySettings();};
 $('touch-app-info').onclick=()=>{touchSettingsPage='app-info';native.openTouchAppInfo();};
-$('install-permission').onclick=()=>native.allowUpdates();$('update-check').onclick=()=>{native.checkUpdate();refreshNative();};$('update-confirm').onclick=()=>{save();native.confirmUpdate();};$('version').textContent='Android v'+MobileConfig.name;
+$('install-permission').onclick=()=>native.allowUpdates();$('update-check').onclick=()=>{native.checkUpdate();refreshNative();};$('update-confirm').onclick=()=>{if(save())native.confirmUpdate();};$('version').textContent='Android v'+MobileConfig.name;
 function resize(){const w=$('battle-wrap').clientWidth,scale=w/380;$('battle').style.transform='scale('+scale+')';$('battle-wrap').style.height=500*scale+'px';}window.addEventListener('resize',resize);resize();
 installStoryUI();
 if(!fatal){ready=true;native.ready();}

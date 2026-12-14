@@ -4,10 +4,28 @@
 const {Battle}=require('@pkmn/sim');
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const forecastSeed=[17011,29123,41317,52709];
+// In sim 0.10.11 the deserializer compares each original move with the
+// slot at the same index, even after Transform copied a shorter moveset.
+// Supply virtual slots only during decoding. Never mutate the saved game.
+function restoreBattle(state){
+  const short=p=>p.baseMoveSlots?.length>p.moveSlots?.length;
+  if(!state.sides.some(side=>side.pokemon.some(short)))return Battle.fromJSON(state);
+  const sides=state.sides.map(side=>({...side,pokemon:side.pokemon.map(p=>{
+    if(!short(p))return p;
+    const moveSlots=p.moveSlots.slice();
+    while(moveSlots.length<p.baseMoveSlots.length)moveSlots.push({id:'',virtual:true,restorePadding:true});
+    return {...p,moveSlots};
+  })}));
+  const sim=Battle.fromJSON({...state,sides});
+  for(const side of sim.sides)for(const p of side.pokemon){
+    while(p.moveSlots.at(-1)?.restorePadding)p.moveSlots.pop();
+  }
+  return sim;
+}
 function model(state){
   // toJSON contains shared arrays (including logs). fromJSON alone is not an
   // isolation boundary: every branch needs its own deep serialized snapshot.
-  const sim=Battle.fromJSON(JSON.parse(JSON.stringify(state)));sim.resetRNG(forecastSeed);
+  const sim=restoreBattle(JSON.parse(JSON.stringify(state)));sim.resetRNG(forecastSeed);
   sim.randomizer=damage=>Math.floor(damage*.925);
   return sim;
 }
@@ -66,19 +84,23 @@ function captureAttack(sim,actor,target,move){
   const hit=accuracy(sim,actor,target,move);
   if(!hit)return null;
   const form=sim.dex.getActiveMove(move),hits=move.multihit||1;
+  // False Swipe caps damage in onDamage, after the simulator's getDamage.
+  // Apply that limit to forecasts only. Residual damage is still native.
+  const leavesOne=form.id==='falseswipe';
   const estimate=(roll,crit)=>{
     sim.randomizer=damage=>Math.floor(damage*roll);
     form.willCrit=crit;
-    return Math.max(0,sim.actions.getDamage(actor,target,form,true)||0);
+    const damage=Math.max(0,sim.actions.getDamage(actor,target,form,true)||0);
+    return leavesOne?Math.min(target.hp-1,damage):damage;
   };
   const minimum=estimate(.85,false)*(Array.isArray(hits)?hits[0]:hits);
   const maximumHits=Array.isArray(hits)?hits.at(-1):hits;
   const maximum=estimate(1,false)*maximumHits;
   const critical=estimate(1,true)*maximumHits;
-  if(!minimum||!form.noFaint&&minimum>=target.hp)return null;
+  if(!minimum||minimum>=target.hp)return null;
   const remaining=target.hp-Math.floor(target.maxhp/2);
-  const safe=form.noFaint||maximum<target.hp;
-  const criticalRisk=!form.noFaint&&critical>=target.hp;
+  const safe=maximum<target.hp;
+  const criticalRisk=critical>=target.hp;
   const progress=(minimum+maximum)/2;
   const score=hit*(36+30*Math.min(1,progress/remaining)+(minimum>=remaining?12:0)-
     (criticalRisk?18:0)-(move.flags.charge?22:0));
@@ -290,4 +312,4 @@ function plan(live,n,{allowSwitch=false,eligible=null}={}){
   }
   return {...best,forecasts,evaluations};
 }
-module.exports={plan,capturePlan,rankMove,damage,accuracy,model,position};
+module.exports={restoreBattle,plan,capturePlan,rankMove,damage,accuracy,model,position};

@@ -32,6 +32,7 @@ class ClaudeReader extends CodexReader{
   identity(full){return identity(path.basename(full));}
   deliver(line,cursor,baseline,now){
     const clean=selectClaudeEvent(line);if(!clean)return;this.valid=true;
+    if(cursor.since!==undefined&&Date.parse(clean.timestamp)<=cursor.since)baseline=true;
     if(clean.usage){
       const previous=this.game.data?.baselines?.[clean.usageId];
       if(!previous||clean.usage.output_tokens>=previous.output&&clean.usage.total_tokens>=previous.total)

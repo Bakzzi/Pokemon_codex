@@ -44,5 +44,15 @@ test('Transform can still copy another Pokemon techniques independently of its o
   const {g,p,uid}=fixture(151,15);g.data.activeId=uid;g.data.slots=[uid,null,null,null,null,null];
   const b=g.data.battle={kind:'wild',party:{[uid]:g.memberCombatant(p)},foe:battle.combatant(129,15,[94]),turn:0,captureAttempts:0};
   const sim=battle.engine(g,b);sim.makeChoices('move transform','move psychic');while(!sim.requestState&&!sim.ended)sim.turnLoop();assert.equal(sim.p1.active[0].transformed,true);
+  const snapshot=JSON.parse(JSON.stringify(sim.toJSON())),backup=JSON.stringify(snapshot);
+  assert.ok(sim.p1.active[0].baseMoveSlots.length>sim.p1.active[0].moveSlots.length);
+  b.sim=snapshot;
+  const copy=require('../battle-ai.cjs').model(snapshot);
+  assert.equal(JSON.stringify(snapshot),backup);
+  assert.deepEqual(copy.p1.active[0].moveSlots.map(s=>s.id),['psychic']);
+  const loaded=new Game(structuredClone(g.data),now+1),restored=battle.engine(loaded,loaded.data.battle);
+  assert.ok(restored.p1.active[0].transformed);
+  assert.deepEqual(restored.p1.active[0].baseMoveSlots,sim.p1.active[0].baseMoveSlots);
+  assert.deepEqual(restored.p1.active[0].moveSlots,sim.p1.active[0].moveSlots);
   battle.step(g,b);assert.ok(sim.p1.active[0].moveSlots.some(s=>s.id==='psychic'));
 });

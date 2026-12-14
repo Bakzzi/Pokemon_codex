@@ -32,10 +32,11 @@ for(const Type of [PC]){
   const g=ready(Type);g.newWild(now);assert.equal(g.panelState(now).kantoWorld.roadProgress.completed,0);g.data.battle.party[g.data.activeId].hp=0;g.showFaint(now);assert.ok(g.tick(clock(g)));assert.equal(g.panelState(clock(g)).kantoWorld.roadProgress.completed,1);
   g.newWild(clock(g));g.deferBattle('draw',clock(g));assert.ok(g.tick(clock(g)));assert.equal(g.panelState(clock(g)).kantoWorld.roadProgress.completed,2);
  });
- test(Type.name+' saves the itinerary and partial progress, preserves it on retarget and resets on road re-entry',()=>{
+ test(Type.name+' saves the itinerary and partial progress, preserves it on retarget and shortens a previously cleared road on re-entry',()=>{
   let g=ready(Type);g.requestAction('travel','pewter',now);for(let i=0;i<3;i++)win(g);const t=clock(g),quota=g.data.kantoWorld.roadProgress.required;g=new Type(structuredClone(g.data),t);assert.equal(g.data.kantoWorld.roadProgress.required,quota);
   assert.equal(g.panelState(t).kantoWorld.roadProgress.completed,3);assert.equal(g.data.kantoWorld.journey.destination,'pewter');assert.ok(g.requestAction('travel','viridian',t));assert.equal(g.panelState(t).kantoWorld.roadProgress.completed,3);
-  assert.equal(g.data.kantoWorld.roadProgress.required,quota);for(let i=3;i<quota;i++)win(g);while(g.data.kantoWorld.journey)assert.ok(g.controlTick(clock(g)));assert.equal(K.current(g).id,'viridian');g.requestAction('travel','pallet',clock(g));assert.ok(g.controlTick(clock(g)));assert.equal(K.current(g).id,'route-1');assert.equal(g.panelState(clock(g)).kantoWorld.roadProgress.completed,0);
+  assert.equal(g.data.kantoWorld.roadProgress.required,quota);for(let i=3;i<quota;i++)win(g);while(g.data.kantoWorld.journey)assert.ok(g.controlTick(clock(g)));assert.equal(K.current(g).id,'viridian');g.requestAction('travel','pallet',clock(g));assert.ok(g.controlTick(clock(g)));assert.equal(K.current(g).id,'route-1');assert.equal(g.panelState(clock(g)).kantoWorld.roadProgress.completed,0);assert.equal(g.data.kantoWorld.roadProgress.required,3);
+  const restored=new Type(structuredClone(g.data),clock(g));assert.equal(restored.data.kantoWorld.roadProgress.required,3);
  });
  test(Type.name+' Johto uses local encounter identity and the same per-road quota',()=>{
   const g=ready(Type);g.data.champion=true;g.unlockJohto(now,[25]);assert.ok(g.requestAction('travel','j-violet',now));assert.ok(g.controlTick(clock(g)));assert.equal(J.init(g).location,'j-route29');
@@ -52,10 +53,10 @@ for(const Type of [PC]){
   const loaded=new Type(structuredClone(g.data),now);loaded.random=()=>{throw new Error('A saved road quota must not be rerolled');};
   assert.deepEqual(K.snapshot(loaded,now).roadProgress,p);assert.deepEqual(K.snapshot(loaded,now+1).roadProgress,p);
  });
- test(Type.name+' entering another road or returning rerolls the quota, but a same-road selection preserves it',()=>{
+ test(Type.name+' same-road selection preserves the first quota, a cleared return requires three',()=>{
   const g=ready(Type);g.random=()=>0;g.data.kantoWorld.roadProgress=null;g.requestAction('travel','viridian',now);assert.equal(g.data.kantoWorld.roadProgress.required,10);
   g.random=()=>.999;g.requestAction('travel','pewter',clock(g));assert.equal(g.data.kantoWorld.roadProgress.required,10);finishJourney(g,clock(g));
-  g.requestAction('travel','pallet',clock(g));assert.ok(g.controlTick(clock(g)));assert.equal(g.data.kantoWorld.roadProgress.required,20);assert.equal(g.data.kantoWorld.roadProgress.completed,0);
+  g.requestAction('travel','pallet',clock(g));assert.ok(g.controlTick(clock(g)));assert.equal(g.data.kantoWorld.roadProgress.required,3);assert.equal(g.data.kantoWorld.roadProgress.completed,0);
  });
 }
 test('every quota from ten through twenty has an equal-sized draw interval',()=>{

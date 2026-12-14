@@ -121,7 +121,7 @@ class RemoteCodex {
     const previous=this.game.data.baselines[value.id],counter=event.payload.info?.total_token_usage;
     // One global rollout identity also deduplicates a log mirrored on two PCs.
     if(previous&&counter&&(counter.output_tokens<previous.output||counter.total_tokens<previous.total))delete event.payload.info;
-    this.game.observe(value.id,event,{baseline:value.baseline&&(event.payload.type!=='token_count'||!previous),agent,activityId});
+    this.game.observe(value.id,event,{baseline:value.baseline&&(event.payload.type!=='token_count'||!previous),agent,activityId,newSession:value.newSession===true});
     e.ids.add(value.id);e.ids.add(activityId);e.lastMessage=Date.now();
   }
   poll(){for(const e of this.entries.values())if(e.client&&e.ready&&Date.now()-e.lastMessage>20000)e.client.destroy();}

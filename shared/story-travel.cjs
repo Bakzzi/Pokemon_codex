@@ -11,6 +11,9 @@ function kantoGoal(g){
  const stages=[
   ['pewter',badge('brock')],['mt-moon',K.cases.find(c=>c.id==='moon-path').entries.every(done)],['cerulean',badge('misty')],
   ['route-24',done('k-bridge-rocket')],['sea-cottage',done('k-bill')],['cerulean',done('k-robber')],
+  // The ship has no land encounters to train after a loss. Stop at the
+  // fishing guru first, including for old saves already stranded aboard.
+  ['vermilion',done('k-captain')||done('k-fishing-rod')||!!s.items?.['fishing-rod']],
   ['ss-anne',done('k-captain')],['vermilion',badge('surge')],['diglett',!!w.visited.diglett],
   ['route-2',done('k-aide')],['rock-tunnel',K.trainersDone(g,'tunnel-path')],
   ['tower',done('k-tower-visit')||!!m.scopeObtainedAt||!!m.rescue.completedAt],
@@ -50,7 +53,15 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   this.data.storyTravel ||= {enabled:options.storyAuto!==false};
  }
  resetSeason(now){super.resetSeason(now);this.data.storyTravel={enabled:true};delete this.data.storyLosses;this.autoTravelAttempt=null;}
- automaticStoryTick(now=Date.now()){return actions.tick(this,now);}
+ automaticStoryTick(now=Date.now()){
+  // An unanswered choice cannot complete itself. Match cold season rollover
+  // without selecting a reward or interrupting an unresolved battle.
+  const d=this.data;
+  if(this.presentation()?.awaitChoice&&!d.battle&&!d.pendingBattle&&this.seasonDue(now)&&now>=this.nextTick&&now>=d.switchUntil){
+   this.resetSeason(now);return true;
+  }
+  return actions.tick(this,now);
+ }
  storyWorkPending(){return actions.workPending(this);}
  automaticStoryScene(){const s=this.presentation();return actions.autoPage(s)?{...s,autoAdvance:true}:s;}
  advanceScene(key,now=Date.now()){
@@ -62,15 +73,37 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   }
   return super.advanceScene(key,now);
  }
+ // Only ordinary field training at the site of a defeat benefits. Restore
+ // the regular rate on rematch, travel or reaching the opponent's level.
+ experienceDivisor(trainer){
+  const d=this.data,r=d.rematchTraining;
+  if(!trainer&&r&&this.isOrdinaryWild(d.battle)&&r.location===state(this)?.location&&
+     !state(this).journey&&d.owned[d.activeId].level<r.ceiling){
+   return this.challengeLossCount(r.id)>=5?1/3:1/2;
+  }
+  return super.experienceDivisor(trainer);
+ }
+ startChallenge(index,now){
+  const started=super.startChallenge(index,now),b=this.data.battle;
+  if(started&&b&&this.data.rematchTraining?.id===this.challengeAssistId(b))delete this.data.rematchTraining;
+  return started;
+ }
  endChallenge(won,now){
   const b=this.data.battle;
+  if(won&&b&&this.data.rematchTraining?.id===this.challengeAssistId(b))delete this.data.rematchTraining;
   if(!won){
    actions.rememberLoss(this,b);
-   const id=b?.storyId??b?.bossIndex;
-   if(b&&!b.drawn&&!b.assistDefeatRecorded&&!this.abandoningChallenge&&this.challengeAssistBoss(id)){
+   const id=b&&this.challengeAssistId(b),boss=b?.kind==='trainer'&&!b.activityTrainer&&this.challengeAssistBoss(id);
+   if(boss&&!b.drawn&&!b.assistDefeatRecorded&&!this.abandoningChallenge){
     const counts=this.data.challengeDefeats||={};
     counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
     b.assistDefeatRecorded=true;
+    const team=boss.team,location=state(this)?.location;
+    if(location&&team.length){
+     const ceiling=Math.max(...team.map(p=>p.level));
+     this.data.rematchTraining={id,location,ceiling};
+     if(this.challengeLossCount(id)===1)this.log('재도전 훈련 · 이곳에서 야생 포켓몬을 상대하면 경험치를 더 받아요.','info',null,now);
+    }
    }
   }
   return super.endChallenge(won,now);
@@ -83,9 +116,35 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   return ok;
  }
  unlockJohto(now=Date.now(),ids){const ok=super.unlockJohto(now,ids);if(ok){this.data.storyTravel={enabled:true};this.autoTravelAttempt=null;}return ok;}
+ advanceTravel(now){
+  const w=state(this),automatic=(w?.journey||w?.blocked)?.storyAuto;
+  const changed=super.advanceTravel(now);
+  if(changed&&this.data.rematchTraining?.location!==w.location)delete this.data.rematchTraining;
+  // A replan can replace the journey, and arrival can replace it with a
+  // checkpoint. Preserve who requested the route across both transitions.
+  if(changed&&automatic){
+   const next=w.journey||w.blocked;
+   if(next)next.storyAuto=true;
+  }
+  return changed;
+ }
+ passCheckpoint(id,now){
+  const w=state(this),automatic=w?.blocked?.storyAuto;
+  const passed=super.passCheckpoint(id,now);
+  if(passed&&automatic&&w.journey){
+   w.journey.storyAuto=true;
+   if(!enabled(this))this.stopStoryJourney(w);
+  }
+  return passed;
+ }
+ stopStoryJourney(w){
+  if(!w?.journey?.storyAuto)return;
+  w.journey=null;
+  if(this.platform==='mobile')require('./step-travel.cjs').bankRemainder(this);
+ }
  storyTravelTick(now){
   const d=this.data,w=state(this);
-  if(!enabled(this)||!w||!this.storySafe(now)||d.suspendedWild||d.trainerSequence||d.mobileStory.safari.trip||d.pendingActions.length||w.journey||w.walk&&now<w.walk.at+w.walk.duration)return false;
+  if(!enabled(this)||!w||!this.storySafe(now)||d.suspendedWild||d.trainerSequence||d.mobileStory.safari.trip||this.hasTravelConflict(now)||w.journey||w.walk&&now<w.walk.at+w.walk.duration)return false;
   const target=goal(this);
   // A migrated save may already stand inside an unchecked entrance. Restore
   // its local checkpoint rather than waiting forever with no passage action.
@@ -104,7 +163,7 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  requestAction(kind,value,now=Date.now()){
   if(kind==='story-travel'){
    const on=value===true,w=state(this);this.data.storyTravel={enabled:on};this.autoTravelAttempt=null;
-   if(!on&&w?.journey?.storyAuto){w.journey=null;if(this.platform==='mobile')require('./step-travel.cjs').bankRemainder(this);}
+   if(!on)this.stopStoryJourney(w);
    return true;
   }
   const ok=super.requestAction(kind,value,now);

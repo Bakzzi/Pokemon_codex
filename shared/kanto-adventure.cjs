@@ -1,6 +1,6 @@
 'use strict';
 const K=require('./kanto-journey.cjs'),world=require('./kanto-world.cjs');
-const {data,species,balance,wildLevelCap,learnedMoves}=require('../desktop/pokemon.cjs');
+const {data,species,balance,wildLevelCap,wildMinimum,learnedMoves}=require('../desktop/pokemon.cjs');
 const training=require('../desktop/training-device.cjs'),journal=require('../desktop/journal.cjs');
 const fossilIds=[138,139,140,141];
 const itemNames={'parcel':'오박사의 물건','ss-ticket':'상트안느호 승선권','lift-key':'승강기 열쇠','card-key':'카드키',138:'조개화석',140:'껍질화석'};
@@ -41,7 +41,10 @@ function withKanto(Base){return class KantoAdventure extends Base{
  awardStarterGift(badge,now){return K.modern(this)?false:super.awardStarterGift(badge,now);}
  canReceiveFlute(){return super.canReceiveFlute();}
  captureRequested(id,b){return (!K.modern(this)||this.data.kantoStory.dexAt)&&!K.fossilBlocked(this,id)&&super.captureRequested(id,b);}
- canReserveCapture(id){return !K.fossilBlocked(this,id)&&(!K.modern(this)||!fossilIds.includes(id))&&super.canReserveCapture(id);}
+ canReserveCapture(id){
+  if(!super.canReserveCapture(id)||K.fossilBlocked(this,id)||K.modern(this)&&fossilIds.includes(id))return false;
+  return wildMinimum(species.get(id))<=world.maximumLocalLevel;
+ }
  canAcquireSpecies(id){return !K.fossilBlocked(this,id);}
  wildOptions(place){const o=super.wildOptions(place);return K.modern(this)?{...o,excluded:[...new Set([...(o.excluded||[]),...fossilIds])]}:o;}
  wildLevelCap(){
@@ -198,8 +201,11 @@ function withKanto(Base){return class KantoAdventure extends Base{
   this.dialogue('recollection',n.name+' · 지난 대화',n.sprite,n.pages,'close-recollection',now);return true;
  }
  requestAction(kind,value,now=Date.now()){return kind==='npc-review'?this.reviewKantoNpc(value,now):kind==='fossil-choice'?this.chooseFossil(value,now):super.requestAction(kind,value,now);}
+ hasTravelConflict(now){
+  return this.data.pendingActions.some(a=>a.kind==='travel'||a.kind==='world-pass'||this.actionStatus(a,now).state!=='waiting');
+ }
  guideTick(now){
-  const s=this.data.kantoStory;if(!K.modern(this)||this.data.johtoUnlocked||s.mapAt||this.data.mobileStory.onboarding!=='done'||this.presentation()||this.data.battle||this.data.suspendedWild||this.data.pendingBattle||this.data.pendingChallenge||this.data.pendingActions.length||this.seasonDue(now)||now<this.nextTick||now<this.data.switchUntil)return false;
+  const s=this.data.kantoStory;if(!K.modern(this)||this.data.johtoUnlocked||s.mapAt||this.data.mobileStory.onboarding!=='done'||this.presentation()||this.data.battle||this.data.suspendedWild||this.data.pendingBattle||this.data.pendingChallenge||this.seasonDue(now)||now<this.nextTick||now<this.data.switchUntil||this.hasTravelConflict(now))return false;
   const here=world.current(this).id;
   if(here==='viridian'&&!s.parcelAt){this.dialogue('kanto-event','상록시티 상점 주인','gentleman',['태초마을의 오박사님을 아니? 부탁하신 물건이 막 도착했어.','박사님께 이 물건을 전해 주겠니?'],'kanto-guide:parcel',now);return true;}
   if(here==='pallet'&&s.parcelAt&&!s.deliveredAt){this.dialogue('oak','오박사','oak',['수고했다! 내가 부탁한 물건이구나.','이제 포켓몬 도감과 몬스터볼을 주마. 만난 포켓몬을 기록하고 새 동료를 데려와 보렴.'],'kanto-guide:deliver',now);return true;}
@@ -235,9 +241,10 @@ function withKanto(Base){return class KantoAdventure extends Base{
  movementTrainerNode(){return K.modern(this)&&!this.data.johtoUnlocked?[...K.nodes.values()].find(n=>n.trainer&&n.automatic&&K.ready(this,n.id))?.id:null;}
  startMovementTrainer(now){const steps=require('./step-travel.cjs'),id=steps.trainerPending(this);if(!id||!steps.bankActive(this))return false;this.data.workTokens=balance.tokensPerAction;try{return this.startAutomaticTrainer(id,now);}finally{this.data.workTokens=0;}}
  tick(now=Date.now()){
+  if(this.seasonDue(now))return super.tick(now);
   if(this.guideTick(now)||this.routeRivalTick(now))return true;
   // A guided cell spends an activity action, rather than starting wild combat.
-  if(K.modern(this)&&!this.data.johtoUnlocked&&!this.data.kantoStory.mapAt&&this.data.mobileStory.onboarding==='done'&&!this.data.battle&&!this.data.pendingBattle)return false;
+  if(K.modern(this)&&!this.data.johtoUnlocked&&!this.data.kantoStory.mapAt&&this.data.mobileStory.onboarding==='done'&&!this.data.battle&&!this.data.pendingBattle)return now>=this.nextTick&&now>=this.data.switchUntil&&!this.presentation()&&this.processActions(now);
   if(!this.data.mobileStory.safari.trip){
    const n=[...K.nodes.values()].find(n=>n.automatic&&K.ready(this,n.id));
    if(n&&this.startAutomaticTrainer(n.id,now))return true;

@@ -1,7 +1,7 @@
 'use strict';
 const friendship=require('../shared/friendship.cjs');
 const {monthOf,levelOf}=require('./season.cjs');
-const {data:db,species,moves,xpAt,levelAt,learnedMoves,view,pickWild,rarity,balance,wildMinimum,wildLevelCap,wildEligible,statsAt,encounterChances,championBonus,milestoneBonuses,captureBonus,wildDistribution}=require('./pokemon.cjs');
+const {data:db,species,moves,xpAt,levelAt,learnedMoves,view,pickWild,rarity,balance,wildMinimum,wildLevelCap,wildEligible,statsAt,possibleEvolution,encounterChances,championBonus,milestoneBonuses,captureBonus,wildDistribution}=require('./pokemon.cjs');
 const battleEngine=require('./battle.cjs');
 const {combatant,tryCatch,abilityFor}=battleEngine;
 const journal=require('./journal.cjs');
@@ -19,7 +19,6 @@ const {collectionHints}=require('./acquisition.cjs');
 const training=require('./training-device.cjs');
 const discovery=require('../shared/challenge-discovery.cjs');
 const acquiredOrigins=new Set(['gift','hatch','fossil','safari']);
-const levelOnly=e=>e.trigger===1&&e.level>0&&!e.happiness&&!e.item&&!e.time&&e.relativeStats===null;
 const lockedSlotNotice='슬롯의 잠금을 먼저 풀어 주세요.';
 const ACTION_KINDS=new Set(['select','slot','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass']);
 function moveDetails(p,entry){
@@ -41,14 +40,14 @@ function actionPayload(kind,value){
   if(kind==='select')return Number.isSafeInteger(Number(value))&&Number(value)>0?{uid:Number(value)}:null;
   if(kind==='device-learner')return value===null?{uid:null}:Number.isSafeInteger(value)&&value>0?{uid:value}:null;
   if(kind==='slot')return Number.isInteger(value?.slot)&&value.slot>=0&&value.slot<PARTY_SIZE&&(value.id===null||Number.isSafeInteger(value.id)&&value.id>0)?{slot:value.slot,uid:value.id}:null;
-  if(kind==='evolve')return Number.isSafeInteger(value?.id)&&value.id>0&&Number.isInteger(value.to)&&species.has(value.to)?{uid:value.id,to:value.to}:null;
+  if(kind==='evolve')return Number.isSafeInteger(value?.id)&&value.id>0&&Number.isInteger(value.to)&&species.has(value.to)?{uid:value.id,to:value.to,...(value.deviceAuto===true?{deviceAuto:true}:{})}:null;
   if(kind==='daycare-start')return Array.isArray(value)&&value.length===2&&value.every(uid=>Number.isSafeInteger(uid)&&uid>0)&&value[0]!==value[1]?{parents:[...value]}:null;
   if(kind==='johto-unlock')return Array.isArray(value?.speciesIds)&&value.speciesIds.length>=1&&value.speciesIds.length<=10&&value.speciesIds.every(id=>Number.isSafeInteger(id)&&id>0)&&new Set(value.speciesIds).size===value.speciesIds.length?{speciesIds:[...value.speciesIds]}:null;
   return {};
 }
 function restoreAction(a){
   if(!a||!Number.isSafeInteger(a.id)||a.id<1||!validCount(a.queuedAt))return null;
-  const value=a.kind==='world-pass'?a.location:a.kind==='travel'?{location:a.location,position:a.position}:['select','device-learner'].includes(a.kind)?a.uid:a.kind==='slot'?{slot:a.slot,id:a.uid}:a.kind==='evolve'?{id:a.uid,to:a.to}:a.kind==='johto-unlock'?{speciesIds:a.speciesIds}:a.parents;
+  const value=a.kind==='world-pass'?a.location:a.kind==='travel'?{location:a.location,position:a.position}:['select','device-learner'].includes(a.kind)?a.uid:a.kind==='slot'?{slot:a.slot,id:a.uid}:a.kind==='evolve'?{id:a.uid,to:a.to,deviceAuto:a.deviceAuto}:a.kind==='johto-unlock'?{speciesIds:a.speciesIds}:a.parents;
   const payload=actionPayload(a.kind,value);if(!payload)return null;
   if(a.kind==='evolve'&&!species.has(a.from))return null;
   return {id:a.id,kind:a.kind,queuedAt:a.queuedAt,...payload,...(a.kind==='evolve'?{from:a.from}:{}),...(['travel','world-pass'].includes(a.kind)&&a.useBank?{useBank:true,...(typeof a.departFrom==='string'?{departFrom:a.departFrom}:{})}:{})};
@@ -363,6 +362,7 @@ class Game {
       if(a.kind==='slot'&&this.data.slots[a.slot]===a.uid)return done;
       if(a.kind==='evolve'){
         const rule=this.evolutions(a.uid,now).find(e=>e.to===a.to);
+        if(a.deviceAuto&&training.reserveForMissingEvolution(this,rule))return invalid('미등록 진화에 필요한 한정 도구를 남겼어요.');
         if(!rule.ready)return wait('진화 조건 대기 · '+(rule.conditions||'조건을 충족하면 진화해요.'));
       }
       if(a.kind==='device-claim'&&!training.canClaim(this))return wait('학습장치를 아직 얻지 못했어요.');
@@ -384,6 +384,10 @@ class Game {
       if(result&&removed!==null)this.cancelPlacementRequests(removed,now,a.id);
     }
     if(result&&a.kind==='slot'&&previousActive!==this.data.activeId)this.data.manualSelection=true;
+    if(result&&a.kind==='slot'&&a.uid!==null&&this.data.collectionPartyPending){
+      // An explicit placement wins over the rotation already waiting to run.
+      (this.data.collectionPartyJoined||=[]).push(a.uid);
+    }
     if(a.kind==='evolve')result=this.evolve(a.uid,a.to,now);
     if(a.kind==='daycare-start')result=nursery.start(this,a.parents,now);
     if(a.kind==='daycare-withdraw')result=nursery.withdraw(this,now);
@@ -408,7 +412,7 @@ class Game {
     if(kind==='slot'&&a.uid===null)this.cancelPlacementRequests(this.data.slots[a.slot],now);
     const sameIntent=q=>q.kind===kind&&(kind==='evolve'?q.uid===a.uid:kind==='slot'?q.slot===a.slot:true)||kind.startsWith('johto-')&&q.kind.startsWith('johto-');
     const existing=this.data.pendingActions.find(sameIntent);
-    if(existing&&existing.location===a.location&&JSON.stringify(existing.position)===JSON.stringify(a.position)&&existing.uid===a.uid&&existing.to===a.to&&existing.from===a.from&&existing.slot===a.slot&&JSON.stringify(existing.parents)===JSON.stringify(a.parents)&&JSON.stringify(existing.speciesIds)===JSON.stringify(a.speciesIds))return true;
+    if(existing&&existing.deviceAuto===a.deviceAuto&&existing.location===a.location&&JSON.stringify(existing.position)===JSON.stringify(a.position)&&existing.uid===a.uid&&existing.to===a.to&&existing.from===a.from&&existing.slot===a.slot&&JSON.stringify(existing.parents)===JSON.stringify(a.parents)&&JSON.stringify(existing.speciesIds)===JSON.stringify(a.speciesIds))return true;
     if(!existing&&this.data.pendingActions.length>=32&&status.state!=='done')return false;
     if(existing)this.cancelAction(existing.id,now,'새 선택으로 변경');
     if(status.state==='done')return true;
@@ -464,23 +468,31 @@ class Game {
     d.collectionPartyPending=false;
     // A capture can fill a slot and queue collection rotation at the same time.
     const joined=new Set(d.collectionPartyJoined);
+    if(d.manualSelection)joined.add(d.activeId);
+    for(const a of d.pendingActions){
+      if(['slot','select','evolve','device-learner'].includes(a.kind))joined.add(a.uid);
+      if(a.kind==='daycare-start')for(const uid of a.parents)joined.add(uid);
+    }
     delete d.collectionPartyJoined;
-    const normalEvolutions=id=>species.get(id).evolutions.filter(e=>levelOnly(e)&&species.get(e.to).generation<=this.maxGeneration());
-    const hasMissing=id=>normalEvolutions(id).some(e=>!d.caught[e.to]||hasMissing(e.to));
+    const hasMissing=id=>{
+      const parent=species.get(id);
+      return parent.evolutions.some(e=>e.trigger===1&&!e.item&&species.get(e.to)?.generation<=this.maxGeneration()&&
+        possibleEvolution(parent,e)&&(!d.caught[e.to]||hasMissing(e.to)));
+    };
     const activeSpecies=new Set(d.slots.map(uid=>d.owned[uid]?.id));
-    const candidates=Object.values(d.owned).filter(p=>p.level<100&&!d.slots.includes(p.uid)&&!activeSpecies.has(p.id)&&
+    const candidates=Object.values(d.owned).filter(p=>p.level<100&&!joined.has(p.uid)&&!d.slots.includes(p.uid)&&!activeSpecies.has(p.id)&&
       !this.isBoarded(p.uid)&&p.uid!==d.trainingDevice.learnerUid&&hasMissing(p.id))
       .sort((a,b)=>a.id-b.id||a.uid-b.uid);
     let changed=false;
     for(const [slot,uid] of d.slots.entries()){
       const old=d.owned[uid];
-      if(!old||d.slotLocks[slot]||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||normalEvolutions(old.id).length)continue;
+      if(!old||d.slotLocks[slot]||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||old.level<100&&hasMissing(old.id))continue;
       const index=candidates.findIndex(p=>!activeSpecies.has(p.id));
       if(index<0)break;
       const [next]=candidates.splice(index,1);
       d.slots[slot]=next.uid;activeSpecies.add(next.id);
       if(d.activeId===uid)d.activeId=next.uid;
-      this.log('도감 육성 · '+species.get(next.id).name+'이 출전 칸에 들어왔어요.','switch',next.id,now);
+      this.log('도감 육성 · '+species.get(next.id).name+' 출전 칸 배치','switch',next.id,now);
       changed=true;
     }
     return changed;
@@ -632,7 +644,8 @@ class Game {
   }
   evolutions(id,now=Date.now()){
     const p=this.data.owned[id];if(!p)return [];
-    return species.get(p.id).evolutions.filter(e=>species.get(e.to)?.generation<=this.maxGeneration()).map(e=>{
+    const parent=species.get(p.id);
+    return parent.evolutions.filter(e=>species.get(e.to)?.generation<=this.maxGeneration()&&possibleEvolution(parent,e)).map(e=>{
       const hour=new Date((e.happiness&&p.lastLevelUpAt||now)+9*3600000).getUTCHours(),day=hour>=4&&hour<18;
       let ready=(!e.level||p.level>=e.level)&&(!e.happiness||p.happiness>=e.happiness)&&(!e.item||(this.data.inventory[e.item]||0)>0)&&(!e.time||(e.time==='day'?day:!day));
       if(e.relativeStats!==null){const s=combatant(p.id,p.level,p.moves).stats;ready=ready&&Math.sign(s[2]-s[3])===e.relativeStats;}
@@ -741,18 +754,47 @@ class Game {
     this.nextTrainer(now);
     this.log(this.challengeName(index)+' 도전 시작','challenge',null,now);return true;
   }
+  challengeAssistId(b){
+    if(b.johtoLeague)return 'j-league';
+    if(!b.storyId&&Number.isInteger(b.bossIndex)&&b.bossIndex>=8&&b.bossIndex<db.bosses.length)return 8;
+    return b.storyId??b.bossIndex;
+  }
   challengeAssistBoss(id){
     if(Number.isInteger(id)&&id>=0&&id<8)return db.bosses[id];
+    // The league is one attempt. Rank against all five actual teams once,
+    // and keep that party (including its remaining HP and PP) between stages.
+    if(id===8)return {team:db.bosses.slice(8).flatMap((_,i)=>this.battleBoss({kind:'trainer',bossIndex:i+8,mobileLeagueRevision:1}).team)};
     const rival=require('../shared/rivals.cjs').byId.get(id);
     if(rival?.stage>0)return rival;
     if(this.data.johtoUnlocked&&typeof id==='string'){
       const J=require('../shared/johto.cjs'),n=J.nodes.get(id);
-      if(n&&(['gym','kanto-gym'].includes(n.type)||n.type==='rival'&&n.index>0))return J.battleBoss(this,id);
+      if(id==='j-league')return {team:J.league.flatMap(stage=>stage.team)};
+      if(n&&(['gym','kanto-gym','trainer'].includes(n.type)||n.type==='rival'&&n.index>0))return J.battleBoss(this,id);
+    }else if(typeof id==='string'){
+      const n=require('../shared/kanto-journey.cjs').nodes.get(id);
+      if(n?.team&&!n.automatic)return n;
+      if(training.rocketOrder.includes(id)||require('../shared/rescue.cjs').byId.has(id)||require('../shared/silph.cjs').byId.has(id)){
+        return this.battleBoss({kind:'trainer',storyId:id,bossIndex:id,mobileStoryRevision:3});
+      }
     }
     return null;
   }
+  challengeLossCount(id){
+    const defeats=this.data.challengeDefeats;
+    if(!defeats)return 0;
+    // One indoor trainer sequence can span many floors. Leaders, rivals and
+    // named story opponents always have independent defeat records.
+    if(typeof id==='string'&&id.startsWith('k-npc-')){
+      const K=require('../shared/kanto-journey.cjs'),node=K.nodes.get(id);
+      if(node&&!node.automatic){
+        const group=K.cases.find(c=>c.id===node.case);
+        if(group)return group.entries.reduce((sum,key)=>sum+(defeats[key]||0),0);
+      }
+    }
+    return defeats[id]||0;
+  }
   recommendedChallengeParty(id){
-    if((this.data.challengeDefeats?.[id]||0)<10)return null;
+    if(this.challengeLossCount(id)<10)return null;
     const boss=this.challengeAssistBoss(id);
     if(!boss?.team.length)return null;
     const owned=Object.values(this.data.owned).filter(p=>!this.isBoarded(p.uid)&&species.get(p.id).generation<=this.maxGeneration());
@@ -765,7 +807,9 @@ class Game {
   }
   useChallengeAssist(b,now){
     if(b.foeIndex!==0||b.previousTrainingParty||b.activityTrainer)return;
-    const team=this.recommendedChallengeParty(b.storyId??b.bossIndex);
+    const id=this.challengeAssistId(b);
+    if(id===8&&b.bossIndex!==8||b.johtoLeague&&b.foeStage!==0)return;
+    const team=this.recommendedChallengeParty(id);
     if(!team?.length)return;
     const current=this.data.slots.filter(uid=>uid!==null&&!this.isBoarded(uid));
     if(current.length===team.length&&team.every(uid=>current.includes(uid)))return;
@@ -821,7 +865,7 @@ class Game {
     const boost=this.experienceBoost();
     // Slow future rewards after the original formula and collection bonus.
     // Saved XP/growth tables stay intact; device XP is 10% of this final award.
-    const gained=Math.max(1,Math.floor((base+Math.floor(base*boost.percent/100))/this.experienceDivisor()));
+    const gained=Math.max(1,Math.floor((base+Math.floor(base*boost.percent/100))/this.experienceDivisor(trainer)));
     this.gainXp(this.data.activeId,gained,now);
     const uid=this.data.trainingDevice.learnerUid,p=this.data.owned[uid];
     if(training.has(this)&&p&&uid!==this.data.activeId&&!this.isBoarded(uid)&&species.get(p.id).generation<=this.maxGeneration()&&!(this.data.battle?.party[uid]?.hp<=0)){
@@ -879,11 +923,11 @@ class Game {
     if(!opportunity||this.data.pendingBattle?.kind==='capture-result'||playing&&now<playing.at+captureTiming(playing).duration)return false;
     const outcome=tryCatch(species.get(b.foe.id).catchRate,b.foe.hp,b.foe.maxHp,b.foe.status,this.random,captureBonus(b.foe.id,this.data.caught));b.captureAttempts++;
     b.captureStarted=true;
-    const quota={attemptLimit:opportunity.limit};
+    const quota={attempt:b.captureAttempts,attemptLimit:opportunity.limit};
     const previous=this.data.animation,leadIn=previous?.kind==='attack'&&previous.moveId&&previous.at===now?previous:null;
     const startsAt=now+(leadIn?pacing.duration(leadIn):0);
     const reservationRevision=this.data.captureReservations?.[b.foe.id]?.revision;
-    this.animate('capture',{id:b.foe.id,name:species.get(b.foe.id).name,level:b.foe.level,...healthView(b.foe),caught:outcome.caught,shakes:outcome.shakes,attempt:b.captureAttempts,...(reservationRevision===undefined?{}:{reservationRevision}),...quota,leadIn,text:captureText(quota)},startsAt);
+    this.animate('capture',{id:b.foe.id,name:species.get(b.foe.id).name,level:b.foe.level,...healthView(b.foe),caught:outcome.caught,shakes:outcome.shakes,...(reservationRevision===undefined?{}:{reservationRevision}),...quota,leadIn,text:captureText(quota)},startsAt);
     this.data.captureAnimation={...this.data.animation};
     const finishedAt=startsAt+captureTiming(outcome).duration;
     if(outcome.caught){
@@ -927,6 +971,10 @@ class Game {
     this.placeAcquiredPartner(uid);
     return true;
   }
+  canAdvanceFreeBattle(){
+    const d=this.data,b=d.battle;
+    return !!(d.pendingBattle||b&&(b.foe.hp<=0||b.party[d.activeId]?.hp<=0||battleEngine.freeReplacement(this,b)));
+  }
   tick(now=Date.now()){
     if(now<this.nextTick||now<this.data.switchUntil)return false;let b=this.data.battle;
     if(this.handoffChallenge(now))return true;
@@ -947,7 +995,7 @@ class Game {
     // Rotation is free and waits until the previous battle's result has been shown.
     // The next wild encounter is then scaled to the newly selected partner.
     if(!b&&!this.data.manualSelection&&this.switchToLowest('balance',now))return true;
-    if(b?.activityTrainer||b?.kind!=='trainer'&&!b?.storyId){
+    if((b?.activityTrainer||b?.kind!=='trainer'&&!b?.storyId)&&!this.canAdvanceFreeBattle()){
       if(this.data.workTokens<balance.tokensPerAction)return false;this.data.workTokens-=balance.tokensPerAction;
       if(!b){if(this.newWild(now)===false){this.data.workTokens+=balance.tokensPerAction;return false;}return true;}
     }
@@ -971,12 +1019,21 @@ class Game {
     else if(b.turn>=300)this.deferBattle('draw',finishedAt);
     return true;
   }
-  observe(id,event,{baseline=false,now=Date.now(),agent='codex',activityId=id}={}){
+  creditWork(delta,now){
+    this.data.workTokens+=delta;
+    nursery.advance(this,delta,now);
+  }
+  observe(id,event,{baseline=false,now=Date.now(),agent='codex',activityId=id,newSession=false}={}){
     const at=Date.parse(event.timestamp);if(!Number.isFinite(at)||at>now+60000||event.type!=='event_msg')return;const p=event.payload||{};
     if(p.type==='token_count'){
       const counters=p.info?.total_token_usage;
       if(counters&&validCount(counters.output_tokens)&&validCount(counters.total_tokens)){
-        const prev=this.data.baselines[id];if(!baseline&&(prev||agent==='claude')&&(!prev||at>=prev.at)){const delta=Math.max(0,counters.output_tokens-(prev?.output||0));this.data.outputTokens+=delta;this.data.workTokens+=delta;nursery.advance(this,delta,now);this.data.totalTokens+=Math.max(0,counters.total_tokens-(prev?.total||0));}
+        const prev=this.data.baselines[id];
+        if(!baseline&&(prev||agent==='claude'||newSession)&&(!prev||at>=prev.at)){
+          const delta=Math.max(0,counters.output_tokens-(prev?.output||0));
+          this.data.outputTokens+=delta;this.creditWork(delta,now,at);
+          this.data.totalTokens+=Math.max(0,counters.total_tokens-(prev?.total||0));
+        }
         if(!prev||at>=prev.at)this.data.baselines[id]={output:counters.output_tokens,total:counters.total_tokens,at};
       }
       if(agent==='codex'&&p.rate_limits&&at>=(this.limits.at||0)){this.limits={at};for(const key of ['primary','secondary']){const l=p.rate_limits[key];if(l&&typeof l.used_percent==='number'&&Number.isFinite(l.used_percent))this.limits[key]={used:Math.max(0,Math.min(100,l.used_percent)),minutes:l.window_minutes,resetsAt:l.resets_at};}}

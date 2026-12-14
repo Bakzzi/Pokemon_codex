@@ -110,13 +110,18 @@ function renderDex(){
   const labels={wild:'야생',starter:'스타팅',event:'이벤트',evolution:'진화',hatch:'부화'};
   p.acquisition.routes.forEach((r,i)=>{const row=node('p','');row.append(node('b','',(i?'또는 ':'')+(r.kind==='evolution'&&r.special?'특수진화':labels[r.kind])),document.createTextNode(' · '+r.text));hints.append(row);if(r.note)hints.append(node(r.kind==='wild'?'p':'small','',r.note));});
   if(p.acquisition.note)hints.append(node('small','',p.acquisition.note));root.append(hints);
-  if(p.caught&&p.canReserveCapture){
+  if(p.caught&&(p.canReserveCapture||p.captureReserved)){
     const box=node('section','capture-reservation'),reserve=node('button','',p.captureReserved?'포획 예약 취소':'만나면 포획하기');
     reserve.dataset.captureReserve=p.id;reserve.setAttribute('aria-pressed',String(!!p.captureReserved));reserve.onclick=()=>window.buddy.action(p.captureReserved?'capture-cancel':'capture-reserve',p.id);
-    box.append(reserve,node('p','muted',p.evolutionCapture?'미등록 최종진화체를 위해 자동으로 포획을 시도해요.':'만나면 자동으로 포획을 시도해요.'));root.append(box);
+    const detail=!p.canReserveCapture?'현재 모험에서는 이 포획 예약을 사용할 수 없어요.':p.evolutionCapture?'미등록 최종진화체를 위해 자동으로 포획을 시도해요.':'만나면 자동으로 포획을 시도해요.';
+    box.append(reserve,node('p','muted',detail));root.append(box);
   }
   if(!p.owned){
-    if(p.caught)root.append(node('p','muted','도감 기록은 남아 있어요. '+(p.seasonCaught?'이번 시즌에 등록한 종이에요.':p.acquisition.wildAllowed?'이번 시즌에는 다시 포획할 수 있어요.':'위 획득 경로로 동료를 다시 얻을 수 있어요.')));
+    if(p.caught){
+      const local=p.acquisition.routes.length&&!p.acquisition.requiresTransfer;
+      const hint=p.seasonCaught?' 이번 시즌에 등록한 종이에요.':p.acquisition.wildAllowed?' 이번 시즌에는 다시 포획할 수 있어요.':local?' 위 획득 경로로 동료를 다시 얻을 수 있어요.':'';
+      root.append(node('p','muted','도감 기록은 남아 있어요.'+hint));
+    }
     return;
   }
   if(members.length>1){

@@ -27,13 +27,16 @@ function partyKey(game,slots=game.data.slots){
 }
 function rememberLoss(game,battle){
  if(!battle||battle.activityTrainer||(!battle.storyId&&battle.kind!=='trainer'))return;
- const id=battle.johtoLeague?'j-league':battle.mobileLeagueRevision?8:battle.storyId??battle.bossIndex;
- (game.data.storyLosses ||= {})[id]=partyKey(game);
+ const id=game.challengeAssistId(battle);
+ // Abandon can already have restored the training slots. Record the team
+ // that actually fought so the same automatic recommendation cannot loop.
+ const deployed=battle.previousTrainingParty?Object.keys(battle.party).map(Number):game.data.slots;
+ (game.data.storyLosses ||= {})[id]=partyKey(game,deployed);
 }
 function kantoPending(d,id,location){
  if(Number.isInteger(id))return id===8?!d.champion:!d.badges.includes(data.bosses[id].id);
  if(id==='road-snorlax')return !d.kantoStory.roads[location];
- if(id==='safari-start')return !d.mobileStory.safari.completedAt&&!d.mobileStory.safari.last?.returned;
+ if(id==='safari-start')return !d.mobileStory.safari.completedAt&&(!d.mobileStory.safari.last?.returned||d.storyTravel?.enabled===true);
  return true;
 }
 function candidateActions(game){

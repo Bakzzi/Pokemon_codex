@@ -20,6 +20,17 @@ function statsAt(id,level){
   for(let i=1;i<=6;i++)stats[i]=Math.floor((2*base[i]+15)*level/100)+(i===1?level+10:5);
   return stats;
 }
+// Both the dex and individual evolution controls use the same fixed IV/EV
+// model as battle. Some relative-stat branches cannot occur at any level.
+function possibleEvolution(parent,rule){
+  if(rule.relativeStats==null)return true;
+  if(parent.stats[2]===parent.stats[3])return rule.relativeStats===0;
+  for(let level=rule.level||1;level<=100;level++){
+    const stats=statsAt(parent.id,level);
+    if(Math.sign(stats[2]-stats[3])===rule.relativeStats)return true;
+  }
+  return false;
+}
 function view(id){const p=species.get(id);return {id:p.id,name:p.name,types:p.types.map(t=>data.types.find(x=>x.id===t).name),accent:colors[p.types[0]]||colors[1]};}
 // Game-specific encounter balance, distinct from original area-specific encounter slots.
 const balance={tokensPerAction:250,legendaryPoolChance:0.001,mythicalPoolChance:0.0001,rarePoolChance:0.08,championRareMultiplier:1.5,championUncaughtWeight:2};
@@ -101,4 +112,4 @@ function pickWild(maxGeneration,random=Math.random,partnerLevel=100,options={}){
   const pool=pokemon.filter(p=>p.tier===tier&&p.chance>0);let draw=random()*rates[tier];
   for(const p of pool){draw-=p.chance;if(draw<0)return p.id;}return pool.at(-1).id;
 }
-module.exports={data,species,moves,xpAt,levelAt,learnedMoves,effective,statsAt,view,pickWild,rarity,balance,wildMinimum,wildLevelCap,wildEligible,encounterChances,championBonus,milestoneBonuses,captureBonus,wildDistribution};
+module.exports={data,species,moves,xpAt,levelAt,learnedMoves,effective,statsAt,possibleEvolution,view,pickWild,rarity,balance,wildMinimum,wildLevelCap,wildEligible,encounterChances,championBonus,milestoneBonuses,captureBonus,wildDistribution};

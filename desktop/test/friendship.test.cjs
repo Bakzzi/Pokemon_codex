@@ -66,7 +66,9 @@ test('travel can reach the friendship threshold but evolution still waits for a 
 });
 
 test('current friendship reaches the native Return/Frustration formulas without stat or survival bonuses',()=>{
- const g=new Game({},now);g.data.owned[25].moves=[216,218];g.data.owned[25].happiness=255;g.newWild(now);
+ // Fainting changes friendship independently of the damage formulas.
+ const g=new Game({},now,{random:()=>.5});g.data.owned[25].moves=[216,218];g.data.owned[25].happiness=255;g.newWild(now);
+ g.data.battle.foe=battle.combatant(129,5,[150]);
  const sim=battle.engine(g,g.data.battle),hero=sim.p1.active[0];
  assert.equal(hero.happiness,255);assert.equal(sim.dex.moves.get('return').basePowerCallback(hero),102);assert.equal(sim.dex.moves.get('frustration').basePowerCallback(hero),1);
  g.data.owned[25].happiness=70;battle.step(g,g.data.battle);assert.equal(hero.happiness,70);

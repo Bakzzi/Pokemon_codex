@@ -15,8 +15,12 @@ function start(game,now){
 function finish(game,now,returned=false){
   const s=game.data.mobileStory.safari;if(!s.trip)return false;
   s.last={...s.trip,finishedAt:now,returned};s.trip=null;
+  // An early return pauses this required expedition, not all future visits.
+  if(returned&&!s.completedAt&&game.data.kantoWorld?.location==='safari'&&game.data.storyTravel?.enabled){
+    game.requestAction('story-travel',false,now);
+  }
   if(!returned&&(s.last.steps>=DISTANCE||s.last.balls===0)&&!s.completedAt){s.completedAt=now;game.log('사파리존 탐험을 마쳤다. 바다를 안전하게 건너는 길을 배웠다.','story',null,now);}
-  game.log(s.last.caught.length?'사파리존에서 새 동료 '+s.last.caught.length+'마리와 함께 돌아왔다.':'사파리존에서 돌아왔다. 이번 탐험에서는 포획에 성공하지 못했다.','info',null,now);return true;
+  game.log((returned?'사파리존 중도 귀환':'사파리존 탐험 완료')+' · 만남 '+s.last.encounters.length+'회 · 포획 '+s.last.caught.length+'마리','info',null,now);return true;
 }
 function walk(game,steps,now){
   const s=game.data.mobileStory.safari,t=s.trip;if(!t||game.seasonDue(now)||!Number.isSafeInteger(steps)||steps<=0)return false;
