@@ -20,7 +20,7 @@ test('foreground ordinary adventure uses recorded phone time independently of to
  assert.equal(p.live(now+60001,usage(20000)),true);assert.ok(g.data.battle);assert.equal(p.usageConsumed,20000);
 });
 test('other apps earn the same twenty-second actions and partial time survives reload',()=>{
- const {g,p}=fixture();p.pause(now);assert.equal(p.catchUp(usage(59999),now),2);assert.equal(p.usageConsumed,40000);
+ const {g,p}=fixture();p.pause(now);assert.equal(p.catchUp(usage(20000),now-20000),1);assert.equal(p.catchUp(usage(40000),now-1000),1);assert.equal(p.catchUp(usage(59999),now),0);assert.equal(p.usageConsumed,40000);
  const q=new Progression(new Adventure(structuredClone(g.data),now),p.checkpoint());
  assert.equal(q.catchUp(usage(59999),now),0);assert.equal(q.catchUp(usage(60000),now),1);assert.equal(q.usageConsumed,60000);
 });

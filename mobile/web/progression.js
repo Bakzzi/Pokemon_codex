@@ -1,6 +1,6 @@
 'use strict';
 (function(root){
-  const usageMillisPerAction=20000,workPerAction=250;
+  const usageMillisPerAction=20000,backgroundInterval=1000,workPerAction=250;
   // Persist this cursor in the SAME atomic file as game progress.
   class Progression{
     constructor(core,saved={}){
@@ -10,6 +10,7 @@
       this.usageConsumed=Number.isSafeInteger(saved.usageConsumed)&&saved.usageConsumed>=0?saved.usageConsumed:0;
       this.usageBonusConsumed=Number.isSafeInteger(saved.usageBonusConsumed)&&saved.usageBonusConsumed>=0?saved.usageBonusConsumed:0;
       this.usageAt=saved.usageAt;this.usageMillis=saved.usageMillis;
+      this.backgroundMark=saved.backgroundMark;
       this.movementFixRewardClaimed=saved.movementFixRewardClaimed===true;
       // Preserve the legacy step cursor for save compatibility; steps never buy actions.
       this.foreground=false;this.pausedAt=Number.isFinite(saved.pausedAt)?saved.pausedAt:0;
@@ -18,7 +19,12 @@
       if(this.pausedAt>0)this.game.nextTick=Number.isFinite(saved.nextTick)?saved.nextTick:this.pausedAt;
       this.game.data.workTokens=0;
     }
-    pause(now){if(!this.foreground)return;this.foreground=false;this.pausedAt=now;this.game.data.workTokens=0;}
+    pause(now){
+      if(!this.foreground)return;
+      this.foreground=false;this.pausedAt=now;this.game.data.workTokens=0;
+      // Foreground time earns actions, but never prepays a background interval.
+      this.backgroundMark=this.usageMillis;
+    }
     resume(now){if(this.foreground)return;if(!Number.isSafeInteger(this.usageAt))this.shift(Math.max(0,now-(this.pausedAt||now)));this.foreground=true;this.pausedAt=0;}
     shift(delta){
       const g=this.game,d=g.data;g.nextTick+=delta;if(d.switchUntil)d.switchUntil+=delta;
@@ -97,9 +103,8 @@
       s.at=Math.min(s.at,now-s.duration);const changed=g.sceneTick(now);if(changed)this.dirty=true;return changed;
     }
     movementActive(){const d=this.game.data,w=d.johtoUnlocked?d.johtoWorld:d.kantoWorld,bank=!!(w?.journey?.bankLeg||w?.journey?.bankCells>0||d.pendingActions?.some(a=>['travel','world-pass'].includes(a.kind)&&a.useBank));return !!d.battle?.movementTrainer||bank&&(!d.battle||d.battle.kind==='wild'&&!d.battle.storyId)&&!d.pendingChallenge&&!d.suspendedWild;}
-    movementTick(now,canGrow=true){
+    movementTick(now){
       const g=this.game,d=g.data;if(!this.movementActive()||g.presentation?.())return false;
-      if(!canGrow&&(!d.battle||d.battle.kind!=='wild'||d.pendingBattle||d.battle.foe.hp<=0||d.battle.party[d.activeId]?.hp<=0))return false;
       if(g.handoffTravel?.(now)){this.dirty=true;return true;}
       if(d.battle&&!d.battle.movementTrainer)return false;
       const changed=d.battle?.movementTrainer?this.engineTick(now,workPerAction).changed:g.startMovementTrainer?.(now);
@@ -111,9 +116,8 @@
       if(g.data.pendingBattle)g.data.pendingBattle.at=Math.min(g.data.pendingBattle.at,now);
       for(const e of [g.data.animation,g.data.captureAnimation])if(e){e.at=Math.min(e.at,now-86400000);if(e.leadIn)e.leadIn.at=Math.min(e.leadIn.at,now-86400000);}
     }
-    mapTick(now,canGrow=true){
+    mapTick(now){
       const g=this.game,d=g.data,w=d.johtoUnlocked?d.johtoWorld:d.kantoWorld;
-      if(!canGrow&&d.battle&&(d.battle.kind!=='wild'||d.pendingBattle||d.battle.foe.hp<=0||d.battle.party[d.activeId]?.hp<=0))return false;
       if(g.handoffTravel?.(now)){this.dirty=true;return true;}
       if(g.platform==='mobile'&&g.storyTravelTick?.(now)){this.dirty=true;return true;}
       if(g.platform!=='mobile'||!w?.journey&&!d.pendingActions?.some(a=>['travel','world-pass'].includes(a.kind))||d.battle||d.pendingBattle||d.suspendedWild||d.pendingChallenge||g.presentation?.())return false;
@@ -138,50 +142,54 @@
       if(exchange||this.usageActions(totals.usageMillis,totals.usageBonusActions)>0)this.activityTick(now,totals.usageMillis,exchange);
       return this.dirty;
     }
-    catchUp(totals,now,maxActions=100){
+    catchUp(totals,now,maxActions=1){
       const usage=totals?.usageMillis,bonuses=totals?.usageBonusActions,active=totals?.usageActive===true;
       this.observe(totals??{},now);
       const g=this.game;let used=0,moves=0,travelTurns=0;this.moreMovement=false;
-      while(used<maxActions&&moves<512){
-        if(active&&g.automaticStoryTick?.(now)){this.dirty=true;break;}
-        if(!active&&g.data.trainerSequence)break;
-        if(active&&(g.data.trainerSequence||!g.data.battle?.activityTrainer&&(g.data.battle?.kind==='trainer'||g.data.battle?.storyId))){
+      if(!active)return 0;
+      // One debit per observed second of unlocked use. Late callbacks do not
+      // accumulate a burst, and wall-clock changes cannot buy another turn.
+      const due=Number.isSafeInteger(usage)&&usage>=0&&
+        (!Number.isSafeInteger(this.backgroundMark)||usage-this.backgroundMark>=backgroundInterval);
+      while(!used&&maxActions>0&&moves<512){
+        if(g.automaticStoryTick?.(now)){this.dirty=true;break;}
+        if(g.data.trainerSequence||!g.data.battle?.activityTrainer&&(g.data.battle?.kind==='trainer'||g.data.battle?.storyId)){
           if(this.challengeTick(now))this.dirty=true;
           break;
         }
-        if(active&&this.automaticSceneTick(now)){moves++;continue;}
+        if(this.automaticSceneTick(now)){moves++;continue;}
         if(this.movementActive()){
           if(travelTurns>=128){this.moreMovement=true;break;}
-          if(active||!g.data.battle)this.skipWaits(now);
-          if(this.movementTick(now,active)){travelTurns++;continue;}
+          this.skipWaits(now);
+          if(this.movementTick(now)){travelTurns++;continue;}
         }
-        if(this.mapTick(now,active)){moves++;continue;}
-        if(!active||!this.usageActions(usage,bonuses))break;
+        if(this.mapTick(now)){moves++;continue;}
+        const exchange=g.actionWallet?.().remaining>0;
+        if(!due||(!exchange&&!this.usageActions(usage,bonuses)))break;
         // Presentation and choices never spend phone-use actions.
         if(g.presentation?.()||!g.data.battle?.activityTrainer&&(g.data.battle?.kind==='trainer'||g.data.battle?.storyId))break;
-        // Consume recorded activity immediately, never simulate a future calendar.
         // Only presentation waits are skipped; every game transition still uses tick().
         this.skipWaits(now);
         const world=g.data.johtoUnlocked?g.data.johtoWorld:g.data.kantoWorld;
         if(!g.data.battle&&(g.data.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))||world?.journey&&!g.data.pendingChallenge)&&g.controlTick(now)){this.dirty=true;moves++;continue;}
-        const result=this.activityTick(now,usage);
+        const result=this.activityTick(now,usage,exchange);
         if(!result.changed)break;
-        if(result.paid)used++;else moves++;
+        if(result.paid){used=1;this.backgroundMark=usage;}else moves++;
       }
       while(moves<512){
         if(g.data.trainerSequence)break;
-        if(active&&this.automaticSceneTick(now)){moves++;continue;}
-        if(active&&this.freeBattleTick(now)){moves++;continue;}
+        if(this.automaticSceneTick(now)){moves++;continue;}
+        if(this.freeBattleTick(now)){moves++;continue;}
         if(this.movementActive()){
           if(travelTurns>=128){this.moreMovement=true;break;}
-          if(active||!g.data.battle)this.skipWaits(now);if(this.movementTick(now,active)){travelTurns++;continue;}
+          this.skipWaits(now);if(this.movementTick(now)){travelTurns++;continue;}
         }
-        if(!this.mapTick(now,active))break;moves++;
+        if(!this.mapTick(now))break;moves++;
       }
       return used;
     }
     challengeTick(now){const g=this.game;if(g.presentation?.())return g.sceneTick(now);return this.engineTick(now,0).changed||g.controlTick(now);}
-    checkpoint(){return {consumed:this.consumed,lockConsumed:this.lockConsumed,usageConsumed:this.usageConsumed,usageBonusConsumed:this.usageBonusConsumed,usageAt:this.usageAt,usageMillis:this.usageMillis,pausedAt:this.pausedAt,nextTick:this.game.nextTick,movementFixRewardClaimed:this.movementFixRewardClaimed,storyPending:!!this.game.storyWorkPending?.(),battlePending:this.freeBattlePending()};}
+    checkpoint(){return {consumed:this.consumed,lockConsumed:this.lockConsumed,usageConsumed:this.usageConsumed,usageBonusConsumed:this.usageBonusConsumed,backgroundMark:this.backgroundMark,usageAt:this.usageAt,usageMillis:this.usageMillis,pausedAt:this.pausedAt,nextTick:this.game.nextTick,movementFixRewardClaimed:this.movementFixRewardClaimed,storyPending:!!this.game.storyWorkPending?.(),battlePending:this.freeBattlePending()};}
   }
   root.MobileProgression=Progression;if(typeof module==='object')module.exports=Progression;
 })(globalThis);

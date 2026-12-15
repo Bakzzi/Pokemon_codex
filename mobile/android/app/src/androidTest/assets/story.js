@@ -30,7 +30,7 @@
   sampleSendout(2100);check(getComputedStyle($('story-hero')).visibility==='visible','player partner emerges second without trainer backsprite');
   check(getComputedStyle($('story-hero')).scale==='-1 1','player partner faces its opponent');
   game.presentation().at=Date.now()-2100;for(const animation of sendoutAnimations)animation.play();
-  active=true;catchingUp=false;progression.resume(Date.now());await until(()=>!game.presentation());active=false;
+  active=true;progression.resume(Date.now());await until(()=>!game.presentation());active=false;
   check(game.data.battle.turn===0&&$('story-scene').hidden,'automatic battle waits for send-out to finish');
   // Let the actual battle engine resolve the tutorial, rather than forcing a result.
   let clock=Date.now();for(let i=0;i<180&&!game.presentation();i++){clock+=30000;game.tick(clock);}

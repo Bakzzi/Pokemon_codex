@@ -11,7 +11,7 @@ function fixture(){
   vm.runInContext('window=globalThis',c);
   for(const file of ['mobile/android/app/build/generated/gameAssets/web/game.bundle.js','mobile/web/progression.js','desktop/npc-portraits.js','desktop/story-presentation.js','mobile/web/story-ui.js','mobile/web/app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),c);
   const run=code=>vm.runInContext(code,c);
-  return {status,calls,timers,run,tick:()=>intervals[0](),start:()=>run('mobileLifecycle(true)'),snapshot:()=>JSON.parse(run('JSON.stringify({game:game.data,mobile:progression.checkpoint(),active,catchingUp,updatePaused,fatal})')),stored:()=>stored,setSaveOk:value=>{saveOk=value;},advance:ms=>{now+=ms;}};
+  return {status,calls,timers,run,tick:()=>intervals[0](),start:()=>run('mobileLifecycle(true)'),snapshot:()=>JSON.parse(run('JSON.stringify({game:game.data,mobile:progression.checkpoint(),active,updatePaused,fatal})')),stored:()=>stored,setSaveOk:value=>{saveOk=value;},advance:ms=>{now+=ms;}};
 }
 test('touch card shows today, calendar month and lifetime',()=>{
  const f=fixture();Object.assign(f.status,{todayTouches:71,monthlyTouches:9000,touches:103444,monthlySince:'2026-11-15'});f.start();
@@ -98,9 +98,15 @@ for(const kind of ['wild','trainer','capture'])test('save and install immediatel
 test('a ready update takes priority even when the foreground game is not active',()=>{
   const f=fixture();f.run('active=false');f.status.updateReady=true;f.tick();assert.deepEqual(f.calls,['save','install']);
 });
-test('a ready update stops queued lock catch-up before another action is spent',()=>{
-  const f=fixture();f.status.usageActive=true;f.status.usageMillis=10000000;f.start();const consumed=f.snapshot().mobile.usageConsumed;assert.ok(f.timers.length);
-  f.status.updateReady=true;f.timers.shift()();assert.equal(f.snapshot().mobile.usageConsumed,consumed);assert.equal(f.stored().mobile.usageConsumed,consumed);assert.equal(f.calls.at(-1),'install');
+test('opening the game does not drain a backlog and a ready update takes priority',()=>{
+  const f=fixture();f.status.usageActive=true;f.status.usageMillis=10000000;
+  f.run("game.requestAction('story-travel',false);game.data.kantoWorld.location='route-1'");f.start();
+  assert.equal(f.snapshot().mobile.usageConsumed,0);
+  assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 500회');
+  f.tick();const consumed=f.snapshot().mobile.usageConsumed;assert.equal(consumed,20000);
+  f.run('mobileLifecycle(false);mobileLifecycle(true,true)');f.tick();
+  assert.equal(f.snapshot().mobile.usageConsumed,consumed);
+  f.status.updateReady=true;f.tick();assert.equal(f.snapshot().mobile.usageConsumed,consumed);assert.equal(f.stored().mobile.usageConsumed,consumed);assert.equal(f.calls.at(-1),'install');
 });
 test('failed atomic save is visible, stops installation and retries the original battle before applying',()=>{
   const f=fixture();f.start();const before=structuredClone(f.stored());f.run('game.newWild(Date.now())');

@@ -84,32 +84,40 @@ test('new leagues preserve the rival Eevee line through Champion while active ol
   delete g.data.battle.mobileLeagueRevision;const loaded=new Adventure(structuredClone(g.data),now+1000);assert.equal(loaded.battleBoss().team.at(-1).id,6);assert.equal(loaded.panelState(now).bosses[12].team.at(-1).id,6);
 });
 function depart(random=()=>0){const g=ready(5,random);assert.ok(g.challenge('safari-start',now));pages(g);settle(g);const p=new Progression(g);p.resume(now);p.dirty=false;return {g,p};}
-test('safari takes lock actions only while unlocked foreground adventure rests',()=>{
-  const {g,p}=depart();assert.equal(p.live(now),false);assert.equal(g.data.battle,null);assert.equal(g.data.mobileStory.safari.trip.steps,0);assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:18000},now),0);const battle=structuredClone(g.data.battle),xp=g.data.owned[g.data.activeId].xp;assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:100000},now),5);assert.deepEqual(g.data.battle,battle);assert.equal(g.data.owned[g.data.activeId].xp,xp);assert.equal(g.data.mobileStory.safari.trip.steps,50);assert.equal(g.data.mobileStory.safari.trip.caught.length,1);assert.equal(g.data.slots.filter(x=>x!==null).length,2);
+function walkTo(p,actions){
+  let used=0;
+  for(let n=p.usageConsumed/20000+1;n<=actions;n++){
+    const paid=p.catchUp({usageActive:true,usageMillis:n*20000},now+n*20000);
+    assert.equal(paid,1);used+=paid;
+  }
+  return used;
+}
+test('Safari charges one action per step group while the phone is in use',()=>{
+  const {g,p}=depart();assert.equal(p.live(now),false);assert.equal(g.data.battle,null);assert.equal(g.data.mobileStory.safari.trip.steps,0);assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:18000},now),0);const battle=structuredClone(g.data.battle),xp=g.data.owned[g.data.activeId].xp;assert.equal(walkTo(p,5),5);assert.deepEqual(g.data.battle,battle);assert.equal(g.data.owned[g.data.activeId].xp,xp);assert.equal(g.data.mobileStory.safari.trip.steps,50);assert.equal(g.data.mobileStory.safari.trip.caught.length,1);assert.equal(g.data.slots.filter(x=>x!==null).length,2);
 });
 test('safari consumes exactly one capture reservation and observes already registered species afterwards',()=>{
-  const {g,p}=depart();p.catchUp({steps:0,usageActive:true,usageMillis:100000},now);const s=g.data.mobileStory.safari.trip;assert.equal(s.balls,29);p.catchUp({steps:0,usageActive:true,usageMillis:200000},now);assert.equal(s.balls,29);assert.ok(g.reserveCapture(32,1,now));p.catchUp({steps:0,usageActive:true,usageMillis:300000},now);assert.equal(s.balls,28);assert.equal(g.data.captureReservations[32],undefined);p.catchUp({steps:0,usageActive:true,usageMillis:400000},now);assert.equal(s.balls,28);assert.equal(s.caught.length,2);assert.equal(Object.values(g.data.owned).filter(p=>p.id===32).length,2);
+  const {g,p}=depart();walkTo(p,5);const s=g.data.mobileStory.safari.trip;assert.equal(s.balls,29);walkTo(p,10);assert.equal(s.balls,29);assert.ok(g.reserveCapture(32,1,now));walkTo(p,15);assert.equal(s.balls,28);assert.equal(g.data.captureReservations[32],undefined);walkTo(p,20);assert.equal(s.balls,28);assert.equal(s.caught.length,2);assert.equal(Object.values(g.data.owned).filter(p=>p.id===32).length,2);
 });
 test('safari catches a registered basic form once when the evolution line has no remaining partner',()=>{
   const {g,p}=depart();
   const previous=g.addPokemon(32,10,'fixture',now);
   delete g.data.owned[previous];
-  p.catchUp({usageActive:true,usageMillis:200000},now);
+  walkTo(p,10);
   const trip=g.data.mobileStory.safari.trip;
   assert.deepEqual(trip.encounters.map(e=>e.outcome),['caught','observed']);
   assert.equal(trip.balls,29);
   assert.equal(g.data.captureReservations[32],undefined);
   assert.equal(g.evolutionCaptureNeeded(32),false);
 });
-test('safari lock cursor, catches and remaining balls survive reload without replay',()=>{
-  const {g,p}=depart();p.catchUp({steps:0,usageActive:true,usageMillis:680000},now);const stored=structuredClone(g.data),mobile=p.checkpoint(),loaded=new Adventure(stored,now+1000,{random:()=>0}),q=new Progression(loaded,mobile);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:680000},now+1000),0);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:700000},now+1000),1);assert.equal(loaded.data.mobileStory.safari.trip.steps,350);assert.equal(loaded.data.mobileStory.safari.trip.caught.length,1);assert.equal(loaded.data.mobileStory.safari.trip.balls,29);
+test('Safari usage cursor, catches and remaining balls survive reload without replay',()=>{
+  const {g,p}=depart();walkTo(p,34);const stored=structuredClone(g.data),mobile=p.checkpoint(),loaded=new Adventure(stored,now+1000,{random:()=>0}),q=new Progression(loaded,mobile);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:680000},now+1000),0);assert.equal(q.catchUp({steps:0,usageActive:true,usageMillis:700000},now+1000),1);assert.equal(loaded.data.mobileStory.safari.trip.steps,350);assert.equal(loaded.data.mobileStory.safari.trip.caught.length,1);assert.equal(loaded.data.mobileStory.safari.trip.balls,29);
 });
 test('safari returns after a finite walk and preserves its result independently of future expeditions',()=>{
-  const {g,p}=depart();assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:3000000},now,200),150);assert.equal(g.data.mobileStory.safari.trip,null);assert.equal(g.data.mobileStory.safari.last.encounters.length,30);assert.equal(g.data.mobileStory.safari.last.caught.length,1);const last=structuredClone(g.data.mobileStory.safari.last);assert.ok(safari.start(g,now+1000));assert.deepEqual(g.data.mobileStory.safari.last,last);assert.ok(g.returnSafari(now+2000));assert.ok(!g.returnSafari(now+3000));
+  const {g,p}=depart();assert.equal(walkTo(p,150),150);assert.equal(g.data.mobileStory.safari.trip,null);assert.equal(g.data.mobileStory.safari.last.encounters.length,30);assert.equal(g.data.mobileStory.safari.last.caught.length,1);const last=structuredClone(g.data.mobileStory.safari.last);assert.ok(safari.start(g,now+1000));assert.deepEqual(g.data.mobileStory.safari.last,last);assert.ok(g.returnSafari(now+2000));assert.ok(!g.returnSafari(now+3000));
 });
 test('manual dialogue pauses safari without spending any lock actions or rerolling encounters',()=>{
   const {g,p}=depart();g.dialogue('trainer','그린','green',['잠깐 이야기하자.'],'adventure',now);assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:200000},now),0);assert.equal(p.consumed,0);assert.equal(g.data.mobileStory.safari.trip.steps,0);assert.equal(safari.walk(g,-10,now),false);
 });
 test('season reset clears expedition, keys and gift state while preserving lifetime collection',()=>{
-  const {g,p}=depart();p.catchUp({steps:0,usageActive:true,usageMillis:100000},now);g.data.mobileStory.scopeObtainedAt=now;g.data.mobileStory.mansion.completedAt=now;g.data.mobileStory.laprasResolved=true;const caught=structuredClone(g.data.caught);g.resetSeason(Date.parse('2026-11-01T01:00:00Z'));assert.equal(g.data.mobileStory.safari.trip,null);assert.equal(g.data.mobileStory.safari.last,null);assert.equal(g.data.mobileStory.mansion.completedAt,0);assert.ok(!g.data.mobileStory.scopeObtainedAt);assert.equal(g.data.mobileStory.laprasResolved,false);assert.deepEqual(g.data.caught,caught);assert.ok(!g.panelState().safari.visible);assert.ok(!g.panelState().mansion.visible);
+  const {g,p}=depart();walkTo(p,5);g.data.mobileStory.scopeObtainedAt=now;g.data.mobileStory.mansion.completedAt=now;g.data.mobileStory.laprasResolved=true;const caught=structuredClone(g.data.caught);g.resetSeason(Date.parse('2026-11-01T01:00:00Z'));assert.equal(g.data.mobileStory.safari.trip,null);assert.equal(g.data.mobileStory.safari.last,null);assert.equal(g.data.mobileStory.mansion.completedAt,0);assert.ok(!g.data.mobileStory.scopeObtainedAt);assert.equal(g.data.mobileStory.laprasResolved,false);assert.deepEqual(g.data.caught,caught);assert.ok(!g.panelState().safari.visible);assert.ok(!g.panelState().mansion.visible);
 });

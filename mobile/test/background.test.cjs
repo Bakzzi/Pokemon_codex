@@ -3,13 +3,56 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const root=path.resolve(__dirname,'../..'),c=vm.createContext({});
 for(const file of ['mobile/android/app/build/generated/gameAssets/web/game.bundle.js','mobile/android/app/build/generated/gameAssets/web/config.js','mobile/web/progression.js','mobile/web/background.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),c);
 const now=Date.parse('2026-10-17T05:00:00Z'),run=(save,total,at=now)=>JSON.parse(c.MobileBackground.run(JSON.stringify(save),typeof total==='number'?{steps:0,usageActive:true,usageMillis:total*2000}:total,at));
-// These lock-time regressions start with an existing, playable adventure.
+// Start with an existing, playable adventure.
 const playable=()=>({format:1,game:new c.MobileCore.Game({},now).data,mobile:{consumed:0}});
-test('headless engine uses no DOM or browser APIs and requires recorded lock time',()=>{
+function pausedWithExchanges(resources){
+  const g=new c.MobileCore.Adventure(playable().game,now);
+  g.requestAction('story-travel',false,now);g.data.kantoWorld.location='route-1';
+  const p=new c.MobileProgression(g);p.resume(now);p.observe({usageMillis:0,touches:0},now);
+  for(let i=0;i<resources;i++){
+    g.grantMovementResource();
+    assert.ok(g.requestAction('travel-actions',null,now));
+  }
+  p.pause(now);
+  return {format:1,game:g.data,mobile:p.checkpoint()};
+}
+test('100 exchanged actions plus five earned actions take 105 active seconds, then idle until the next credit',()=>{
+  let saved=pausedWithExchanges(10);
+  for(let sec=1;sec<=105;sec++){
+    const input={usageActive:true,usageMillis:1000*sec};
+    const result=run(saved,input,now+1000*sec);
+    assert.equal(result.used,1,'second '+sec);saved=result.save;
+    assert.equal(saved.game.mapTravel.bonusActions,Math.max(0,100-sec));
+    assert.equal(saved.mobile.usageConsumed,Math.max(0,sec-100)*20000);
+    assert.equal(saved.mobile.backgroundMark,sec*1000);
+    assert.equal(run(saved,input,now+1000*sec).used,0);
+  }
+  assert.equal(run(saved,{usageActive:true,usageMillis:119999},now+119999).used,0);
+  const next=run(saved,{usageActive:true,usageMillis:120000},now+120000);
+  assert.equal(next.used,1);assert.equal(next.save.mobile.usageConsumed,120000);
+});
+test('locked time, a wall-clock change and foreground handoff never accelerate exchanged actions',()=>{
+  const initial=pausedWithExchanges(1);
+  const tick=(s,t,active=true)=>run(s,{usageActive:active,usageMillis:t},now+3600000+t);
+  assert.equal(tick(initial,999).used,0);
+  const first=tick(initial,1000);assert.equal(first.used,1);
+  assert.equal(tick(first.save,1500,false).used,0);
+  assert.equal(tick(first.save,1999).used,0);
+  const second=tick(first.save,2000);
+  assert.equal(second.used,1);assert.equal(second.save.game.mapTravel.bonusActions,8);
+  assert.equal(second.save.mobile.usageConsumed,0);
+  const at=now+3602000;
+  const g=new c.MobileCore.Adventure(second.save.game,at),p=new c.MobileProgression(g,second.save.mobile);
+  p.resume(at);p.observe({usageMillis:3000},at+1000);p.pause(at+1000);
+  const saved={format:1,game:g.data,mobile:p.checkpoint()};
+  assert.equal(tick(saved,3999).used,0);
+  assert.equal(tick(saved,4000).save.game.mapTravel.bonusActions,7);
+});
+test('headless engine uses no DOM or browser APIs and requires recorded usage',()=>{
   assert.equal(vm.runInContext('typeof document',c),'undefined');assert.equal(vm.runInContext('typeof TextEncoder',c),'undefined');
   assert.equal(run(playable(),{steps:100000,usageActive:true,usageMillis:0}).used,0);assert.equal(run(playable(),9).used,0);const r=run(playable(),10);assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,20000);assert.ok(r.save.game.battle);
 });
-test('headless lock rewards start at twenty seconds and persist their exact cursor without replaying it',()=>{
+test('headless usage rewards start at twenty seconds and persist their exact cursor without replaying it',()=>{
   const initial=playable();assert.equal(run(initial,{steps:0,usageActive:true,usageMillis:19999}).used,0);
   let r=run(initial,{steps:0,usageActive:true,usageMillis:20000});assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,20000);assert.equal(r.save.mobile.consumed,0);
   assert.equal(run(r.save,{steps:0,usageActive:true,usageMillis:39999}).used,0);r=run(r.save,{steps:0,usageActive:true,usageMillis:40000});assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,40000);assert.equal(run(r.save,{steps:0,usageActive:true,usageMillis:40000}).used,0);
@@ -24,20 +67,26 @@ test('headless play spends the hourly bonus after regular time and never replays
   assert.equal(regular.save.mobile.usageConsumed, 20000);
   assert.equal(regular.save.mobile.usageBonusConsumed, 0);
 
-  const bonus = run(regular.save, active);
+  assert.equal(run(regular.save,active).used,0);
+  const bonus = run(regular.save, {...active,usageMillis:21000},now+1000);
   assert.equal(bonus.used, 1);
   assert.equal(bonus.save.mobile.usageConsumed, 20000);
   assert.equal(bonus.save.mobile.usageBonusConsumed, 1);
   assert.equal(run(bonus.save, active).used, 0);
 });
 test('background checkpoints pay once, preserve remainders and resume without a long wait',()=>{
-  let r=run(playable(),25);assert.equal(r.used,2);assert.equal(r.save.mobile.usageConsumed,40000);assert.equal(run(r.save,29).used,0);
+  let r=run(playable(),25);assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,20000);
+  r=run(r.save,26,now+2000);assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,40000);assert.equal(run(r.save,29,now+8000).used,0);
   r=run(r.save,35,now+100000);assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,60000);
   const g=new c.MobileCore.Game(r.save.game,now+110000),p=new c.MobileProgression(g,r.save.mobile);p.resume(now+110000);assert.ok(g.nextTick-now-110000<10000);assert.ok(g.data.switchUntil-now-110000<10000);
 });
-test('background batches use current timestamps, preserve a UI change and never spend future lock time',()=>{
-  let r=run(playable(),10000);assert.equal(r.used,32);assert.equal(r.save.mobile.usageConsumed,640000);r.save.game.fixtureMarker='latest UI';
-  r=run(r.save,10000);assert.equal(r.save.game.fixtureMarker,'latest UI');assert.equal(r.save.mobile.usageConsumed,1280000);assert.ok(r.save.game.journal.every(e=>e.at<=now));
+test('a long backlog, duplicate requests and late callbacks never spend multiple actions at once',()=>{
+  let r=run(playable(),10000);assert.equal(r.used,1);assert.equal(r.save.mobile.usageConsumed,20000);r.save.game.fixtureMarker='latest UI';
+  assert.equal(run(r.save,10000).used,0);
+  assert.equal(run(r.save,{usageActive:true,usageMillis:20000999},now+999).used,0);
+  r=run(r.save,10030,now+60000);assert.equal(r.used,1);assert.equal(r.save.game.fixtureMarker,'latest UI');
+  assert.equal(r.save.mobile.usageConsumed,40000);assert.ok(r.save.game.journal.every(e=>e.at<=now+60000));
+  assert.equal(run(r.save,10030,now+61000).used,0);
 });
 test('all six cleared positions survive headless actions and another background reload',()=>{
   for(let slot=0;slot<6;slot++){
@@ -45,8 +94,12 @@ test('all six cleared positions survive headless actions and another background 
     g.data.kantoWorld={location:'route-5'};
     g.data.slots=Array.from({length:6},(_,i)=>i===slot?bulba:others.shift());g.data.activeId=25;const expected=Array.from(g.data.slots);expected[slot]=null;
     assert.ok(g.requestAction('daycare-start',[bulba,ditto],now));assert.ok(g.requestAction('select',bulba,now));assert.ok(g.requestAction('slot',{slot,id:null},now));assert.ok(g.requestAction('daycare-withdraw',undefined,now));
-    let result=run({format:1,game:g.data,mobile:{consumed:0}},40);assert.equal(result.used,4);assert.deepEqual(result.save.game.slots,expected);assert.ok(result.save.game.owned[bulba]);
-    result=run(result.save,80,now+1000);assert.equal(result.used,4);assert.deepEqual(result.save.game.slots,expected);assert.equal(result.save.mobile.usageConsumed,160000);
+    let saved={format:1,game:g.data,mobile:{consumed:0}};
+    for(let i=1;i<=8;i++){
+      const r=run(saved,10*i,now+20000*i);assert.equal(r.used,1);
+      saved=r.save;assert.deepEqual(saved.game.slots,expected);assert.ok(saved.game.owned[bulba]);
+      assert.equal(saved.mobile.usageConsumed,i*20000);
+    }
   }
 });
 test('headless handoff starts a queued rival without charging an action or skipping dialogue',()=>{

@@ -8,7 +8,7 @@ function installStoryUI(){
   $('reset-open').onclick=()=>$('reset-confirm').showModal();
   $('reset-cancel').onclick=()=>$('reset-confirm').close();
   $('reset-accept').onclick=()=>{
-    const now=Date.now();active=false;catchingUp=false;refreshNative();
+    const now=Date.now();active=false;refreshNative();
     game=new MobileCore.Adventure({},now);
     // The displayed totals survive a full reset without paying for old touches twice.
     game.data.mapTravel={credit:0,bank:0,touchesObserved:nativeState.touches||0};

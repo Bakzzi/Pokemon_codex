@@ -57,14 +57,14 @@ test('background distance crosses only paid cells, preserves a remainder and doe
  assert.equal(p.catchUp({touches:7501,usageActive:true,usageMillis:0},now,0),0);assert.equal(world(g).journey.index,2);assert.equal(g.data.mapTravel.credit,3006);
 });
 test('arrival, idle touches and cancellation preserve surplus distance in a separately usable bank',()=>{
- const {g,p}=ready();choose(g);assert.equal(p.catchUp({touches:10000},now,0),0);assert.equal(world(g).journey,null);assert.equal(g.data.mapTravel.credit,0);
+ const {g,p}=ready();choose(g);assert.equal(p.catchUp({touches:10000,usageActive:true},now,0),0);assert.equal(world(g).journey,null);assert.equal(g.data.mapTravel.credit,0);
  assert.equal(g.data.mapTravel.bank,24000);p.observe({touches:12500});assert.equal(g.data.mapTravel.bank,39000);
  assert.ok(g.requestAction('travel','pewter',now));assert.equal(g.data.mapTravel.credit,0);assert.equal(g.data.mapTravel.touchesObserved,12500);assert.equal(g.advanceTravel(now),false);
  assert.ok(g.requestAction('travel-bank',undefined,now));assert.ok(g.advanceTravel(now));assert.equal(g.data.mapTravel.bank,33000);assert.equal(p.usageConsumed,0);
  const h=ready();h.g.newWild(now);choose(h.g);h.p.observe({touches:5500});assert.equal(h.g.data.mapTravel.credit,3000);h.g.cancelAction(h.g.data.pendingActions[0].id,now);h.p.observe({touches:6000});assert.equal(h.g.data.mapTravel.credit,0);assert.equal(h.g.data.mapTravel.bank,6000);
 });
 test('gates stop the paid journey without starting a challenge, then passage also requires recorded touches',()=>{
- const {g,p}=ready();assert.ok(g.requestAction('travel','route-3',now));assert.equal(p.catchUp({touches:440000},now,0),0);assert.equal(world(g).journey,null);assert.equal(world(g).location,'pewter');assert.equal(world(g).blocked.checkpoint,'route-3');assert.equal(g.data.battle,null);assert.equal(g.data.pendingChallenge,null);
+ const {g,p}=ready();assert.ok(g.requestAction('travel','route-3',now));assert.equal(p.catchUp({touches:440000,usageActive:true},now,0),0);assert.equal(world(g).journey,null);assert.equal(world(g).location,'pewter');assert.equal(world(g).blocked.checkpoint,'route-3');assert.equal(g.data.battle,null);assert.equal(g.data.pendingChallenge,null);
  g.data.badges=['brock'];assert.ok(g.requestAction('world-pass','route-3',now));const start=here(g);assert.equal(g.advanceTravel(now),false);p.observe({touches:441000});assert.ok(g.advanceTravel(now));assert.notDeepEqual(here(g),start);
 });
 test('Johto uses the same 1,000-touch cells and regional crossings do not relocate on selection',()=>{

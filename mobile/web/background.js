@@ -1,7 +1,7 @@
 'use strict';
 // This entry point has no DOM, timers, or Android bridge. Native storage commits
 // the game and touch cursor together only while it still owns the snapshot.
-globalThis.MobileBackground={run(raw,total,now,maxActions=32){
+globalThis.MobileBackground={run(raw,total,now,maxActions=1){
   const saved=JSON.parse(raw),game=new MobileCore.Adventure(saved.game||{},now);
   const progression=new MobileProgression(game,saved.mobile);
   const used=progression.catchUp(total,now,maxActions);

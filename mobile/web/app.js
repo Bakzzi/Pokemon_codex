@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),native=window.Android;
-let saved,game,progression,active=false,catchingUp=false,updatePaused=false,ready=false,notice='',fatal=false,lastSave=0,panelTab='collection',panelDetail=false,nativeState={touches:0};
+let saved,game,progression,active=false,updatePaused=false,ready=false,notice='',fatal=false,lastSave=0,panelTab='collection',panelDetail=false,nativeState={touches:0};
 let touchSettingsPage=null,lastCommitted;
 function load(){
   lastCommitted=native.load();
@@ -8,7 +8,7 @@ function load(){
 }
 try{saved=load();game=new MobileCore.Adventure(saved.game||{});progression=new MobileProgression(game,saved.mobile);}catch(e){fatal=true;notice='저장을 읽지 못했어요. 기존 데이터는 보존돼요. 앱을 다시 열어 주세요.';$('app-notice').textContent=notice;native.reportError(String(e));}
 function saveError(){
-  fatal=true;active=false;catchingUp=false;
+  fatal=true;active=false;
   notice='진행을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 저장해 주세요.';
   $('app-notice').textContent=$('save-error-message').textContent=notice;
   if(!$('save-error').open)$('save-error').showModal();
@@ -112,14 +112,9 @@ window.mobileLifecycle=function(visible,reload=false){
   if(progression.claimMovementFixReward(now)){notice='업데이트 보상으로 이동 자원 1개를 받았어요.';if(!save()){publish();return;}}
   refreshNative();resumeTouchGuide();if(applyReadyUpdate())return;
   updatePaused=false;active=true;progression.resume(now);
-  catchingUp=true;let actions=0;
-  const drain=()=>{
-    if(!active||fatal||!native.foreground()){catchingUp=false;return;}
-    try{refreshNative();if(applyReadyUpdate()){catchingUp=false;return;}const n=progression.catchUp(nativeState,Date.now(),10);actions+=n;
-      if(n){notice='모험 기록을 정리하는 중…';save();publish();setTimeout(drain,25);}
-      else{if(progression.dirty){save();publish();}catchingUp=false;if(actions)notice='';publish();}
-    }catch(e){fatal=true;active=false;notice='모험을 처리하지 못했어요. 기존 저장은 보존돼요.';native.reportError(String(e));publish();}
-  };drain();
+  // Resume the ordinary presentation clock. Never drain the wallet on open.
+  if(progression.dirty&&!save())return;
+  publish();
 };
 function applyReadyUpdate(){
   if(nativeState.installing||nativeState.pendingInstall){
@@ -132,7 +127,7 @@ function applyReadyUpdate(){
 }
 setInterval(()=>{
   if(fatal||!native.foreground())return;
-  try{refreshNative();if(applyReadyUpdate())return;if(updatePaused){updatePaused=false;window.mobileLifecycle(true);return;}if(!active||catchingUp)return;const changed=progression.live(Date.now(),nativeState);if(changed){save();publish();}else if(Date.now()-lastSave>15000)save();}catch(e){active=false;native.reportError(String(e));notice='모험을 잠시 멈췄어요. 앱을 다시 열어 주세요.';publish();}
+  try{refreshNative();if(applyReadyUpdate())return;if(updatePaused){updatePaused=false;window.mobileLifecycle(true);return;}if(!active)return;const changed=progression.live(Date.now(),nativeState);if(changed){save();publish();}else if(Date.now()-lastSave>15000)save();}catch(e){active=false;native.reportError(String(e));notice='모험을 잠시 멈췄어요. 앱을 다시 열어 주세요.';publish();}
 },250);
 $('back').onclick=back;$('settings-open').onclick=()=>{refreshNative();$('settings').showModal();};$('settings-close').onclick=()=>$('settings').close();
 $('exchange-actions').onclick=()=>action('travel-actions');

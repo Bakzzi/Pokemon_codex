@@ -97,15 +97,17 @@ test('Safari uses only paid actions, including exchanged and hourly credit, with
   p.live(at+100,totals(0));assert.equal(d.daycare.progress,250);assert.equal(d.mapTravel.bonusActions,9);
   assert.equal(d.mobileStory.safari.trip.steps,10);
   p.pause(at+100);
-  assert.equal(p.catchUp(totals(78,false,1),at+6000),0);
+  assert.equal(p.catchUp(totals(0,false),at+6000),0);
   assert.equal(d.mobileStory.safari.trip.steps,10);
-  assert.equal(p.catchUp(totals(78,true,1),at+1600000),79);
+  for(let i=1;i<=79;i++){
+    assert.equal(p.catchUp({...totals(0,true,1),usageMillis:Math.floor(1380000*i/79)},at+6000+Math.floor(1380000*i/79)),1);
+  }
   assert.equal(d.mobileStory.safari.trip.steps,800);assert.equal(d.daycare.progress,20000);assert.ok(d.egg);
-  assert.equal(p.catchUp(totals(78,true,1),at+1610000),0);
-  assert.equal(d.egg.progress,0);assert.equal(d.mapTravel.bonusActions,9);
-  assert.equal(p.catchUp(totals(148,true,1),at+3200000),70);
+  assert.equal(p.catchUp(totals(69,true,1),at+1610000),0);
+  assert.equal(d.egg.progress,0);assert.equal(d.mapTravel.bonusActions,0);
+  for(let i=1;i<=70;i++)assert.equal(p.catchUp(totals(69+i,true,1),at+1610000+20000*i),1);
   assert.equal(d.mobileStory.safari.trip,null);assert.ok(d.mobileStory.safari.completedAt);
-  assert.equal(p.usageConsumed,148*20000);assert.equal(p.usageBonusConsumed,1);
+  assert.equal(p.usageConsumed,139*20000);assert.equal(p.usageBonusConsumed,1);
 });
 test('PC Safari preserves prior work, consumes fresh activity only and returns the surplus unchanged',()=>{
   const g=ready(Desktop);g.data.workTokens=3000;safari(g);

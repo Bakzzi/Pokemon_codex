@@ -10,7 +10,8 @@ test('browser bundle runs the existing engine without Node globals',()=>{
   assert.equal(vm.runInContext('typeof require',context),'undefined');
   const g=new Game({},now,{random:()=>.53}),p=new Progression(g);p.resume(now);
   assert.equal(p.live(now),false);assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:20000},now),1);assert.ok(g.data.battle);
-  assert.equal(p.catchUp({steps:0,usageActive:true,usageMillis:1000000},now),49);assert.ok(g.data.journal.length>0);assert.ok(g.panelState(now).collection.length===151);
+  for(let i=2;i<=50;i++)assert.equal(p.catchUp({usageActive:true,usageMillis:i*20000},now+i*20000),1);
+  assert.ok(g.data.journal.length>0);assert.ok(g.panelState(now).collection.length===151);
   assert.ok(!JSON.stringify(g.data).includes('NaN'));
 });
 test('background time without steps never changes game or XP',()=>{
@@ -68,7 +69,8 @@ test('invalid sensor totals cannot award actions',()=>{
 });
 test('offline processing never creates future events or advances the season early',()=>{
   const edge=new Date('2026-10-31T14:59:59Z').getTime(),g=new Game({},edge,{random:()=>.4}),p=new Progression(g);p.resume(edge);
-  assert.equal(p.catchUp({steps:50000,usageActive:true,usageMillis:10000000},edge,500),500);
+  assert.equal(p.catchUp({steps:50000,usageActive:true,usageMillis:10000000},edge,500),1);
+  assert.equal(p.catchUp({usageActive:true,usageMillis:10000999},edge+999),0);
   assert.equal(g.data.season.key,'2026-10');assert.ok(g.data.journal.every(e=>e.at<=edge));
 });
 function mobileWallet(saved={},at=now){
@@ -93,10 +95,10 @@ test('free actions spend real turns while visible, survive a saved pause and lea
  let p=new Progression(g);p.resume(now);let t=now;
  for(let i=0;i<20&&g.actionWallet().remaining===10;i++){t+=4500;p.live(t);}
  assert.equal(g.actionWallet().remaining,9);assert.ok(g.data.battle);
- p.pause(t);const saved=g.data;assert.equal(p.catchUp({usageMillis:0,usageActive:true},t+2000),0);assert.equal(g.actionWallet().remaining,9);
+ p.pause(t);const saved=g.data;assert.equal(p.catchUp({usageMillis:2000,usageActive:true},t+2000),1);assert.equal(g.actionWallet().remaining,8);
  t+=10000;g=mobileWallet(structuredClone(saved),t);p=new Progression(g,p.checkpoint());p.resume(t);
  g.dialogue('test','NPC',null,['Choose'],'test',t);g.presentation().awaitChoice=true;
- assert.equal(p.live(t+20000),false);assert.equal(g.actionWallet().remaining,9);
+ assert.equal(p.live(t+20000),false);assert.equal(g.actionWallet().remaining,8);
  g.data.mobileStory.scene=null;
  for(let i=0;i<150&&g.actionWallet().remaining>0;i++){t+=4500;p.live(t);}
  assert.equal(g.actionWallet().remaining,0);assert.equal(p.usageConsumed,0);assert.equal(g.data.mapTravel.bank,0);

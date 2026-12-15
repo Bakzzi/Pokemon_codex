@@ -29,14 +29,17 @@ final class BackgroundAdventure {
     private long usageBonus(){return context.getSharedPreferences("steps",0).getLong("usageBonusActions",0);}
     private boolean available(JSONObject save){
         JSONObject mobile=save.optJSONObject("mobile"),game=save.optJSONObject("game");
-        boolean active=StepService.usingPhone(context);
-        if(active&&(usage()-(mobile==null?0:mobile.optLong("usageConsumed",0))>=20000
-            ||usageBonus()>(mobile==null?0:mobile.optLong("usageBonusConsumed",0))))return true;
-        if(game==null)return false;
+        if(game==null||!StepService.usingPhone(context))return false;
         JSONObject map=game.optJSONObject(game.optLong("johtoUnlocked",0)>0?"johtoWorld":"kantoWorld"),distance=game.optJSONObject("mapTravel");
+        // Touch notifications can arrive many times between the one-second service pulses.
+        // The engine commits the same active-use timestamp with the debit.
+        long total=usage(),mark=mobile==null?-1:mobile.optLong("backgroundMark",-1);
+        if((mark<0||total-mark>=1000)&&(distance!=null&&distance.optLong("bonusActions",0)>0
+            ||total-(mobile==null?0:mobile.optLong("usageConsumed",0))>=20000
+            ||usageBonus()>(mobile==null?0:mobile.optLong("usageBonusConsumed",0))))return true;
         JSONObject trip=map==null?null:map.optJSONObject("journey"),battle=game.optJSONObject("battle");
-        if(active&&(game.optJSONObject("trainerSequence")!=null||battle!=null&&!battle.optBoolean("activityTrainer")&&(battle.optString("kind").equals("trainer")||!battle.isNull("storyId"))))return true;
-        if(active&&(game.optJSONObject("pendingBattle")!=null||mobile!=null&&(mobile.optBoolean("storyPending")||mobile.optBoolean("battlePending"))))return true;
+        if(game.optJSONObject("trainerSequence")!=null||battle!=null&&!battle.optBoolean("activityTrainer")&&(battle.optString("kind").equals("trainer")||!battle.isNull("storyId")))return true;
+        if(game.optJSONObject("pendingBattle")!=null||mobile!=null&&(mobile.optBoolean("storyPending")||mobile.optBoolean("battlePending")))return true;
         boolean moving=trip!=null,bankRequested=false;
         JSONArray pending=game.optJSONArray("pendingActions");
         if(pending!=null)for(int i=0;i<pending.length();i++){JSONObject a=pending.optJSONObject(i);if(a!=null&&(a.optString("kind").equals("travel")||a.optString("kind").equals("world-pass"))){moving=true;bankRequested|=a.optBoolean("useBank");}}
@@ -63,10 +66,11 @@ final class BackgroundAdventure {
                 String code="MobileBackground.run("+JSONObject.quote(before.raw)+",{touches:"+count+",usageMillis:"+usage()+",usageBonusActions:"+usageBonus()+",usageActive:"+StepService.usingPhone(context)+"},"+now+")";
                 JSONObject result=new JSONObject(isolate.evaluateJavaScriptAsync(code).get(30,TimeUnit.SECONDS));
                 if(result.getInt("used")==0&&!result.optBoolean("changed"))break;
-                if(!store.commitBackground(before,result.getJSONObject("save").toString()))break;
+                if(!StepService.usingPhone(context)||!store.commitBackground(before,result.getJSONObject("save").toString()))break;
                 completed++;
                 context.getSharedPreferences("steps",0).edit().remove("backgroundError").apply();
-                if(result.getInt("used")==0&&!result.optBoolean("moreMovement"))break;
+                // Only movement with no action cost can require another batch.
+                if(result.getInt("used")>0||!result.optBoolean("moreMovement"))break;
             }
             AdventureStore.Snapshot remaining=store.backgroundSnapshot();
             if(completed==32&&remaining!=null)retry=available(new JSONObject(remaining.raw));

@@ -56,14 +56,14 @@ final class BackgroundChecks {
         JSONObject game=stationary.getJSONObject("game");
         game.put("storyTravel",new JSONObject().put("enabled",false));
         game.getJSONObject("kantoWorld").remove("journey");
-        game.getJSONObject("mapTravel").put("credit",0).put("bank",2);
+        game.getJSONObject("mapTravel").put("credit",0).put("bank",6);
         check(store.saveUi(owner,stationary.toString()),"Stationary fixture save failed");
         store.releaseUi(owner);
         touches.edit().putLong("total",9).commit();runner.request();awaitTouches(runner,store,9);
-        String before=gameplay(store);touches.edit().putLong("total",10).commit();runner.request();awaitTouches(runner,store,10);check(before.equals(gameplay(store)),"Ten background touches changed battle progress");check(movement(store).getLong("bank")==20,"Idle background touches were not banked: "+movement(store));
+        String before=gameplay(store);touches.edit().putLong("total",10).commit();runner.request();awaitTouches(runner,store,10);check(before.equals(gameplay(store)),"Ten background touches changed battle progress");check(movement(store).getLong("bank")==60,"Idle background touches were not banked: "+movement(store));
         prefs.edit().putLong("usageMillis",19999).commit();runner.request();await(runner,store,0);
         prefs.edit().putLong("usageMillis",20000).commit();runner.request();await(runner,store,20000);check(!new JSONObject(store.read()).getJSONObject("game").isNull("battle"),"No background lock action");
-        before=gameplay(store);touches.edit().putLong("total",25).commit();runner.request();awaitTouches(runner,store,25);runner.request();await(runner,store,20000);check(before.equals(gameplay(store)),"Touches advanced a background battle");check(movement(store).getLong("bank")==50,"Battle-time idle touches were lost or replayed");
+        before=gameplay(store);touches.edit().putLong("total",25).commit();runner.request();awaitTouches(runner,store,25);runner.request();await(runner,store,20000);check(before.equals(gameplay(store)),"Touches advanced a background battle");check(movement(store).getLong("bank")==150,"Battle-time idle touches were lost or replayed");
         prefs.edit().putLong("usageMillis",40000).commit();runner.request();await(runner,store,40000);
         runner.closeWhenIdle();runner.barrier().get(10,TimeUnit.SECONDS);touches.edit().putLong("total",35).commit();runner.request();awaitTouches(runner,store,35);
         prefs.edit().putLong("usageMillis",60000).commit();runner.request();await(runner,store,60000);
@@ -82,9 +82,21 @@ final class BackgroundChecks {
         check(paid.getLong("bank")==bank&&paid.getLong("dailyAt")==dailyAt,"Old timer changed banked movement");
         check(consumed(store)==80000&&before.equals(gameplay(store)),"Old timer advanced gameplay");
         // A new earned bonus alone must wake the native runner and be spent once.
-        prefs.edit().putLong("usageBonusActions",1).commit();runner.request();await(runner,store,"usageBonusConsumed",1);
+        prefs.edit().putLong("usageMillis",81000).putLong("usageBonusActions",1).commit();runner.request();await(runner,store,"usageBonusConsumed",1);
         check(consumed(store)==80000&&movement(store).getLong("bank")==bank,"Bonus spent regular time or banked movement");
         before=gameplay(store);runner.request();runner.barrier().get(45,TimeUnit.SECONDS);check(before.equals(gameplay(store)),"Bonus advanced gameplay twice");
-        Bundle result=new Bundle();result.putString("result","passed");result.putInt("backgroundChecks",18);result.putLong("usageConsumed",consumed(store));result.putBoolean("noActivityCreated",!MainActivity.visible);context.getSystemService(NotificationManager.class).cancel(7);runner.closeWhenIdle();runner.barrier().get(10,TimeUnit.SECONDS);return result;
+        // An exchange alone must wake the runner. Duplicate callbacks must not drain it.
+        store.claimUi(owner);
+        JSONObject exchanged=new JSONObject(store.read());
+        exchanged.getJSONObject("game").getJSONObject("mapTravel").put("bonusActions",10);
+        check(store.saveUi(owner,exchanged.toString()),"Exchange fixture save failed");
+        store.releaseUi(owner);
+        for(long tick:new long[]{81999,82000,82000,82999,83000}){
+            prefs.edit().putLong("usageMillis",tick).commit();
+            runner.request();runner.barrier().get(45,TimeUnit.SECONDS);
+            check(movement(store).getInt("bonusActions")==10-(tick-81000)/1000,"Exchange pacing differs at "+tick);
+        }
+        check(consumed(store)==80000&&movement(store).getLong("bank")==bank,"Exchange double spent time or movement");
+        Bundle result=new Bundle();result.putString("result","passed");result.putInt("backgroundChecks",25);result.putLong("usageConsumed",consumed(store));result.putBoolean("noActivityCreated",!MainActivity.visible);context.getSystemService(NotificationManager.class).cancel(7);runner.closeWhenIdle();runner.barrier().get(10,TimeUnit.SECONDS);return result;
     }
 }
