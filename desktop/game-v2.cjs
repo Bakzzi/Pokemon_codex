@@ -219,6 +219,7 @@ class Game {
   resetSeason(now){
     const previous=this.data,month=monthOf(now);
     this.data=freshData(previous);
+    delete this.challengeAssistCache;
     this.data.season={key:month.key,startedAt:now,resetAt:now};
     this.data.rulesRevision=3;this.data.nextUid=1000;this.data.pendingActions=[];this.data.actionSerial=0;this.data.pendingChallenge=null;this.data.pendingBattle=null;this.data.trainerSeen={};this.data.daycare=null;this.data.egg=null;
     this.nextTick=now;this.daycareSelection=null;
@@ -278,6 +279,7 @@ class Game {
     if(!this.data.slots.includes(this.data.activeId))this.data.activeId=this.data.slots.find(Boolean);
     this.data.suspendedWild=null;this.data.manualSelection=false;
     this.data.johtoLevelReduction={at:now,revision:4,targetLevel,selectedSpecies:[...speciesIds],selectedUids:[...uids],retiredCount,changes};
+    delete this.data.challengeStudy;delete this.challengeAssistCache;
     this.data.johtoUnlocked=true;this.data.johtoDeferred=false;
     this.log('성도로 출발! 선택한 '+uids.length+'마리와 Lv.'+targetLevel+'로 새 모험을 시작한다. 나머지 동료는 도감 기록으로 남겼다.','unlock',null,now);return true;
   }
@@ -763,12 +765,15 @@ class Game {
     if(Number.isInteger(id)&&id>=0&&id<8)return db.bosses[id];
     // The league is one attempt. Rank against all five actual teams once,
     // and keep that party (including its remaining HP and PP) between stages.
-    if(id===8)return {team:db.bosses.slice(8).flatMap((_,i)=>this.battleBoss({kind:'trainer',bossIndex:i+8,mobileLeagueRevision:1}).team)};
+    if(id===8){
+      const teams=db.bosses.slice(8).map((_,i)=>this.battleBoss({kind:'trainer',bossIndex:i+8,mobileLeagueRevision:1}).team);
+      return {team:teams.flat(),stages:teams.map(t=>t.length)};
+    }
     const rival=require('../shared/rivals.cjs').byId.get(id);
     if(rival?.stage>0)return rival;
     if(this.data.johtoUnlocked&&typeof id==='string'){
       const J=require('../shared/johto.cjs'),n=J.nodes.get(id);
-      if(id==='j-league')return {team:J.league.flatMap(stage=>stage.team)};
+      if(id==='j-league')return {team:J.league.flatMap(stage=>stage.team),stages:J.league.map(stage=>stage.team.length)};
       if(n&&(['gym','kanto-gym','trainer'].includes(n.type)||n.type==='rival'&&n.index>0))return J.battleBoss(this,id);
     }else if(typeof id==='string'){
       const n=require('../shared/kanto-journey.cjs').nodes.get(id);
@@ -789,10 +794,14 @@ class Game {
     const owned=Object.values(this.data.owned).filter(p=>!this.isBoarded(p.uid)&&species.get(p.id).generation<=this.maxGeneration());
     const fixed=this.data.slots.filter((uid,i)=>this.data.slotLocks[i]&&owned.some(p=>p.uid===uid));
     const capacity=fixed.length+this.data.slotLocks.filter(locked=>!locked).length;
-    const key=JSON.stringify([id,boss.team,fixed,capacity,owned.map(p=>[p.uid,p.id,p.level,p.moves,p.ability])]);
+    const losses=this.challengeLossCount(id),study=this.data.challengeStudy?.[id];
+    const options={losses,study,stages:boss.stages};
+    const key=JSON.stringify([id,losses>=30?30:losses>=20?20:10,losses>=30?study?.losses:null,boss.team,boss.stages,fixed,capacity,
+      owned.map(p=>[p.uid,p.id,p.level,p.moves,p.ability,p.abilitySlot,p.gender,p.happiness])]);
     if(this.challengeAssistCache?.key===key)return this.challengeAssistCache.party;
-    const party=battleEngine.recommendedParty(this,owned,boss.team,fixed,capacity);
-    this.challengeAssistCache={key,party};return party;
+    const party=battleEngine.recommendedParty(this,owned,boss.team,fixed,capacity,options);
+    this.challengeAssistCache={id,key,party,practice:options.practice};
+    return party;
   }
   useChallengeAssist(b,now){
     if(b.foeIndex!==0||b.previousTrainingParty||b.activityTrainer)return;
@@ -800,6 +809,7 @@ class Game {
     if(id===8&&b.bossIndex!==8||b.johtoLeague&&b.foeStage!==0)return;
     const team=this.recommendedChallengeParty(id);
     if(!team?.length)return;
+    if(this.challengeAssistCache?.practice)b.practice=this.challengeAssistCache.practice;
     const current=this.data.slots.filter(uid=>uid!==null&&!this.isBoarded(uid));
     if(current.length===team.length&&team.every(uid=>current.includes(uid)))return;
     const locked=new Set(this.data.slots.filter((uid,i)=>this.data.slotLocks[i]));

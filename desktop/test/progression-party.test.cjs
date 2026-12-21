@@ -141,6 +141,29 @@ for(const [label,Type] of Object.entries({PC,Android})){
     });
   }
   for(const id of [8,'j-league']){
+    test(label+' league '+id+' learns from a late defeat, then keeps the same assisted party until the last win',()=>{
+      let g=prepared(Type,id);
+      const original=[...g.data.slots];
+      g.data.challengeDefeats[id]=29;
+      assert.ok(g.challenge(id,now));pages(g);
+      for(let i=0;i<3;i++)winStage(g);
+      g.endChallenge(false,clock(g));pages(g);
+      assert.equal(g.data.challengeStudy[id].losses[0].stage,3);
+      assert.deepEqual(g.data.slots,original);
+      g=new Type(JSON.parse(JSON.stringify(g.data)),clock(g),{random:()=>.73});
+      assert.ok(g.challenge(id,clock(g)));pages(g);
+      const assist=[...g.data.slots],trials=g.data.battle.practice;
+      assert.equal(trials.length,2);
+      for(let i=0;i<5;i++){
+        assert.deepEqual(g.data.slots,assist);
+        assert.equal(g.data.battle.practice,trials);
+        if(i===3)assert.deepEqual(JSON.parse(trials[0].key)[1].map(p=>p[0]),g.battleBoss().team.map(p=>p.id));
+        winStage(g);
+      }
+      assert.equal(g.data.challengeStudy,undefined);
+      assert.equal(g.challengeAssistCache,undefined);
+      assert.deepEqual(g.data.slots,original);
+    });
     test(label+' league '+id+' counts late losses at entry, waits through training and preserves its team through five stages',()=>{
       let g=prepared(Type,id);
       const original=[...g.data.slots];

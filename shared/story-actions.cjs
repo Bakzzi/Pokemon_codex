@@ -1,4 +1,5 @@
 'use strict';
+const strategy=require('./party-strategy.cjs');
 const K=require('./kanto-journey.cjs'), J=require('./johto.cjs');
 const KW=require('./kanto-world.cjs'), JW=require('./johto-world.cjs');
 const {data}=require('../desktop/pokemon.cjs');
@@ -42,6 +43,7 @@ function rememberLoss(game,battle,abandoned=false){
  const counts=d.challengeDefeats||={};
  if(!battle.assistDefeatRecorded)counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
  wait[id]=counts[id]||1;
+ strategy.remember(d,id,battle);
 }
 function clearRetry(game,b){
  if(!b||b.activityTrainer||b===game.data.battle)return;
@@ -51,6 +53,8 @@ function clearRetry(game,b){
   if(!Object.keys(game.data.storyRetries).length)delete game.data.storyRetries;
  }
  delete game.data.challengeDefeats?.[id];
+ strategy.clear(game.data,id);
+ if(game.challengeAssistCache?.id===id)delete game.challengeAssistCache;
 }
 function wildEnded(game,b){
  const waits=game.data.storyRetries;

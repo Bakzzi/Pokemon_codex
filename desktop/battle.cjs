@@ -3,6 +3,7 @@ const friendship=require('../shared/friendship.cjs');
 // Pinned simulator: @pkmn/sim 0.10.11, Gen III rules, entirely offline.
 const {Battle,Dex}=require('@pkmn/sim');
 const ai=require('./battle-ai.cjs');
+const strategy=require('../shared/party-strategy.cjs');
 const consumables=require('./consumables.cjs');
 const {data,species,moves,statsAt,learnedMoves}=require('./pokemon.cjs');
 const dex=Dex.forGen(3);
@@ -159,13 +160,14 @@ function previewDamage(actor,target,move){
   if(physical&&attacking==='hustle')damage*=.8;
   return damage;
 }
-function matchupScore(hero,foe){
+function matchupScore(hero,foe,metrics){
   const best=(actor,target)=>{
     const usable=actor.moves.filter(id=>(actor.pp[id]??0)>0).map(id=>simMoves.get(id)).filter(Boolean);
     const damage=Math.max(0,...(usable.length?usable:[dex.moves.get('struggle')]).map(move=>previewDamage(actor,target,move)));
     return damage*((actor.status==='sleep'||actor.status==='freeze') ? .5 : actor.status==='paralysis' ? .75 : 1);
   };
   const offense=best(hero,foe)/Math.max(1,foe.hp),threat=best(foe,hero)/Math.max(1,hero.hp);
+  if(metrics){metrics.hit=offense;metrics.incoming=threat;}
   if(!offense)return (hero.hp/hero.maxHp)*.01;
   const speed=mon=>{const n=mon.stages?.[6]||0;return mon.stats[6]*(mon.status==='paralysis'?.25:1)*(n>=0?(2+n)/2:2/(2-n));};
   const kill=Math.ceil(1/offense),survive=Math.ceil(1/Math.max(.001,threat));
@@ -181,32 +183,85 @@ function bestPartner(game,b){
   }
   return next;
 }
-function recommendedParty(game,owned,team,fixed=[],capacity=6){
-  const opponents=team.map(p=>combatant(p.id,p.level,p.moves));
-  const candidates=owned.map(p=>{
-    const member=game.memberCombatant(p);
-    return {uid:p.uid,scores:opponents.map(foe=>matchupScore(member,foe))};
-  });
-  const coverage=team.map(()=>[0,0]),party=[];
-  const include=index=>{
-    const [pick]=candidates.splice(index,1);party.push(pick.uid);
-    for(const [j,s] of pick.scores.entries()){
-      const [first,second]=coverage[j];coverage[j]=[Math.max(first,s),Math.max(second,Math.min(first,s))];
+// Lightweight choices for the sandbox. Let the simulator resolve accuracy,
+// immunity, status, PP, setup and damage; never run recursive turn forecasts.
+function practiceMove(sim,side){
+  const actor=side.active[0],target=side.foe.active[0];
+  const moves=actor.getMoves(actor.getLockedMove()||actor.getSemiLockedMove(false)).filter(m=>!m.disabled&&m.pp!==0);
+  if(moves.length<=1)return moves.length?'move '+moves[0].id:'default';
+  const a=readMon(actor),t=readMon(target);
+  let best=-Infinity,pick='default';
+  for(const slot of moves){
+    const move=dex.moves.get(slot.id);
+    let score;
+    if(move.category==='Status'){
+      if(move.boosts){
+        const receiver=move.target==='self'?actor:target;
+        score=Object.keys(move.boosts).some(stat=>Math.abs(receiver.boosts[stat])>=2)?0:20;
+      }else score=ai.rankMove(sim,actor,target,move);
+    }else{
+      const hit=previewDamage(a,t,move);
+      score=100*Math.min(1,hit/t.hp)+(hit>=t.hp?40:0)+(hit>0&&move.priority>0?6:0);
     }
-  };
-  for(const uid of fixed)include(candidates.findIndex(p=>p.uid===uid));
-  while(candidates.length&&party.length<capacity){
-    let bestIndex=0,bestScore=-Infinity;
-    for(const [i,candidate] of candidates.entries()){
-      const value=candidate.scores.reduce((sum,s,j)=>{
-        const [first,second]=coverage[j];
-        return sum+Math.max(0,s-first)+.25*Math.max(0,Math.min(s,first)-second)+.01*s;
-      },0);
-      if(value>bestScore){bestScore=value;bestIndex=i;}
-    }
-    include(bestIndex);
+    if(actor.status==='slp'&&move.sleepUsable)score+=100;
+    if(score>best){best=score;pick='move '+slot.id;}
   }
-  return party;
+  return pick;
+}
+function practiceShift(sim){
+  if(!sim.p2.activeRequest?.forceSwitch)return;
+  const next=sim.p2.pokemon.find(p=>!p.isActive&&p.hp>0&&!p.fainted);
+  const current=sim.p1.active[0];
+  if(!next||!current.hp||current.trapped)return;
+  const foe=readMon(next);
+  let best=matchupScore(readMon(current),foe),pick;
+  for(const mon of sim.p1.pokemon){
+    if(!mon.hp||mon.isActive||mon.fainted)continue;
+    const score=matchupScore(readMon(mon),foe);
+    if(score>best){best=score;pick=mon;}
+  }
+  if(pick)commitShift(null,{kind:'trainer',foeIndex:Number(next.name.slice(1)),pendingSwitch:Number(pick.name.slice(1))},sim);
+}
+// Native sandbox with separate sets, RNG and sides. No Game, bag, growth,
+// journals, clocks or live battle state enter these short trials.
+function practiceBattle(members,foes){
+  const team=members.slice().sort((a,b)=>matchupScore(b,foes[0])-matchupScore(a,foes[0]));
+  const sim=new Battle({formatid:'gen3customgame',seed:[1943,8369,27581,4327],
+    p1:{name:'a',team:team.map((m,i)=>setFor(m,'u'+(i+1)))},
+    p2:{name:'b',team:foes.map((m,i)=>setFor(m,'f'+i))}});
+  try{
+    for(const s of sim.sides)for(const p of s.pokemon)for(const m of p.moveSlots)m.pp=m.maxpp=dex.moves.get(m.id).pp;
+    // Forced replacements count toward the work limit too.
+    for(let i=0;i<16&&!sim.ended;i++){
+      practiceShift(sim);
+      for(const side of sim.sides){
+        if(side.activeRequest?.wait)continue;
+        let action;
+        if(side.activeRequest?.forceSwitch)action=choose(sim,side);
+        else action=practiceMove(sim,side);
+        if(!action||!side.choose(action))side.autoChoose();
+      }
+      sim.commitChoices();
+    }
+    const left=side=>side.pokemon.reduce((sum,p)=>sum+(p.fainted?0:p.hp/p.maxhp),0)/side.pokemon.length;
+    const outcome=sim.winner==='a'?2:sim.winner==='b'?-2:0;
+    return outcome+left(sim.p1)-left(sim.p2);
+  }finally{sim.destroy();}
+}
+const strategyTools={
+  moves:mon=>mon.moves.map(id=>simMoves.get(id)).filter(Boolean),
+  types:mon=>dex.species.get(species.get(mon.id).identifier).types,
+  ability:mon=>abilities.get(mon.ability)?.identifier.replaceAll('-',''),
+  damage:previewDamage,preview:practiceBattle,
+};
+function recommendedParty(game,owned,team,fixed=[],capacity=6,options){
+  const opponents=team.map(p=>combatant(p.id,p.level,p.moves));
+  const rows=owned.map(p=>{
+    const member=game.memberCombatant(p);
+    const metrics=options?.losses>=20?opponents.map(()=>({})):null;
+    return {uid:p.uid,member,metrics,scores:opponents.map((foe,i)=>matchupScore(member,foe,metrics?.[i]))};
+  });
+  return strategy.plan(rows,opponents,fixed,capacity,options,strategyTools);
 }
 function choose(sim,side,preferred,allowSwitch,eligible,prepareCapture){
   const mon=side.active[0];
@@ -350,6 +405,7 @@ function commitShift(game,b,sim){
 function step(game,b){
   const sim=engine(game,b);refreshOwned(game,sim);const start=sim.log.length,heroBefore=sim.p1.active[0].name,foeBefore=sim.p2.active[0].hp,heroHpBefore=sim.p1.active[0].hp;
   if(sim.ended){sync(game,b,sim);return {lines:[],ended:true};}
+  const actorAtStart=sim.p1.active[0],foeAtStart=sim.p2.active[0];
   const announcedFoe=b.foe,shifted=commitShift(game,b,sim);
   for(let acknowledgements=0;!shifted&&acknowledgements<3;acknowledgements++){
     if(b.pendingSwitch&&!sim.requestState){
@@ -398,6 +454,7 @@ function step(game,b){
       if(p)require('./move-access.cjs').recordSketch(p,move.num);
     }
   }
+  strategy.observe(b,sim,lines,actorAtStart,foeAtStart,foeBefore);
   const messages=protocol(sim,lines);sync(game,b,sim);
   // nextTrainer has already announced the next foe. Its old fainted native
   // combatant stays in place until the mandatory opponent switch is committed.
