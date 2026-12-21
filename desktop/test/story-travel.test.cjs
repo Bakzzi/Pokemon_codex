@@ -144,13 +144,15 @@ for(const [name,Type]of [['PC',PC],['Android',Android]]){
   const {choices}=simulateStory(g,()=>J.done(g,'j-red')&&!g.presentation());
   assert.equal(choices,0);assert.ok(g.data.johto.champion);assert.ok(!g.data.johto.starterChoice);
  });
- test(name+' saves automatic dialogue timing and waits to retry until the deployed party changes',()=>{
+ test(name+' saves automatic dialogue timing and requires a wild battle even if a member levels up',()=>{
   let g=fixture(Type);place(g,'pewter');for(const id of K.cases.filter(c=>['forest-path','trainers-gym-0'].includes(c.id)).flatMap(c=>c.entries))g.data.kantoStory.cleared[id]=now;
   assert.ok(g.automaticStoryTick(now));let s=g.presentation();assert.equal(g.automaticStoryTick(now+100),false);
   assert.ok(g.automaticStoryTick(now+4000));s=g.presentation();assert.equal(g.automaticStoryTick(now+4050),false);
   winIntro(g,now+8000);g.endChallenge(false,now+20000);winIntro(g,now+24000);
   g=new Type(structuredClone(g.data),now+50000);assert.equal(g.automaticStoryTick(now+51000),false);
-  g.data.owned[g.data.activeId].level++;assert.ok(g.automaticStoryTick(now+52000));assert.equal(g.data.battle.bossIndex,0);
+  g.data.owned[g.data.activeId].level++;assert.equal(g.automaticStoryTick(now+52000),false);
+  g.newWild(now+52000);g.defeatOpponent(clock(g));
+  assert.ok(g.automaticStoryTick(clock(g)+5000));assert.equal(g.data.battle.bossIndex,0);
  });
 }
 function winIntro(g,at){

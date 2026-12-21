@@ -60,7 +60,7 @@ function withTrainerSequence(Base){return class TrainerSequence extends Base{
   const q=this.data.trainerSequence;if(!q?.waiting)return false;
   if(!valid(this,q)||this.seasonDue(now)||this.presentation()||this.data.pendingChallenge||this.data.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))){delete this.data.trainerSequence;return false;}
   if(now<this.nextTick||now<this.data.switchUntil||this.data.pendingBattle)return false;
-  if(!this.canChallenge(q.current)){delete this.data.trainerSequence;return false;}
+  if(this.data.storyRetries?.[q.current]>0||!this.canChallenge(q.current)){delete this.data.trainerSequence;return false;}
   // Reuse the normal handoff to preserve an interrupted wild encounter.
   this.data.pendingChallenge={index:q.current,queuedAt:now};delete q.waiting;
   return super.controlTick(now);

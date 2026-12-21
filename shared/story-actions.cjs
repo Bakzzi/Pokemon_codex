@@ -21,23 +21,62 @@ for(const n of J.nodes.values()){
  johtoLocations.get(location).push(n.id);
 }
 
-function partyKey(game,slots=game.data.slots){
- return slots.filter(uid=>uid!==null&&game.data.owned[uid]&&!game.isBoarded(uid))
-  .map(uid=>{const p=game.data.owned[uid];return `${uid}:${p.id}:${p.level}`;}).sort().join(',');
+// Each opponent owns its wait. A league run has one entry id including late losses.
+function restoreRetries(d){
+ // Old saves only remembered the party that lost. Start one finite wait for
+ // each such opponent without replaying historical wins or counting a new loss.
+ for(const id of Object.keys(d.storyLosses||{})){
+  if(!Object.hasOwn(d.storyRetries||{},id))(d.storyRetries||={})[id]=d.challengeDefeats?.[id]||1;
+ }
+ delete d.storyLosses;
 }
-function rememberLoss(game,battle){
- if(!battle||battle.activityTrainer||(!battle.storyId&&battle.kind!=='trainer'))return;
+function rememberLoss(game,battle,abandoned=false){
+ if(!battle||battle.activityTrainer||(!battle.storyId&&battle.kind!=='trainer')||battle.retryRecorded)return;
  const id=game.challengeAssistId(battle);
- // Abandon can already have restored the training slots. Record the team
- // that actually fought so the same automatic recommendation cannot loop.
- const deployed=battle.previousTrainingParty?Object.keys(battle.party).map(Number):game.data.slots;
- (game.data.storyLosses ||= {})[id]=partyKey(game,deployed);
+ if(id==null||id==='tutorial-green'||id==='j-rival-0')return;
+ battle.retryRecorded=true;
+ const d=game.data,wait=d.storyRetries||={};
+ // Abandoning or drawing a match must not count as a defeat or trigger a
+ // free immediate loop. Preserve any outstanding wait on a manual challenge.
+ if(abandoned||battle.drawn){wait[id] ||= 1;return;}
+ const counts=d.challengeDefeats||={};
+ if(!battle.assistDefeatRecorded)counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
+ wait[id]=counts[id]||1;
+}
+function clearRetry(game,b){
+ if(!b||b.activityTrainer||b===game.data.battle)return;
+ const id=game.challengeAssistId(b);
+ if(game.data.storyRetries){
+  delete game.data.storyRetries[id];
+  if(!Object.keys(game.data.storyRetries).length)delete game.data.storyRetries;
+ }
+ delete game.data.challengeDefeats?.[id];
+}
+function wildEnded(game,b){
+ const waits=game.data.storyRetries;
+ if(!waits||!b||b.kind!=='wild'||b.storyId||b.retryCounted||b!==game.data.battle)return;
+ b.retryCounted=true;
+ for(const id of Object.keys(waits))if(waits[id]>0)waits[id]--;
 }
 function kantoPending(d,id,location){
  if(Number.isInteger(id))return id===8?!d.champion:!d.badges.includes(data.bosses[id].id);
  if(id==='road-snorlax')return !d.kantoStory.roads[location];
  if(id==='safari-start')return !d.mobileStory.safari.completedAt&&(!d.mobileStory.safari.last?.returned||d.storyTravel?.enabled===true);
  return true;
+}
+function localIds(game){
+ const d=game.data,johto=!!d.johtoUnlocked,location=(johto?d.johtoWorld:d.kantoWorld).location;
+ const ids=johto?(johtoLocations.get(location)||[]).filter(id=>!J.done(game,id)&&(id!=='j-league'||!d.johto.champion)):
+  [...(kantoLocations.get(location)||[]),...(kantoBattles[location]||[])].filter(id=>kantoPending(d,id,location));
+ if(!johto&&location==='route-22'&&!d.badges.includes('brock')&&game.rivalProgress('rival-brock')?.state==='retry')ids.push('rival-brock');
+ return ids;
+}
+function localRetry(game,ids){
+ const waits=game.data.storyRetries;
+ if(!waits)return;
+ // A completed wait takes priority over later trainers in the same building.
+ const retries=(ids||localIds(game)).filter(id=>Object.hasOwn(waits,id)&&game.canChallenge(id));
+ return retries.find(id=>waits[id]===0)??retries[0];
 }
 function candidateActions(game){
  const d=game.data,johto=!!d.johtoUnlocked,w=johto?d.johtoWorld:d.kantoWorld;
@@ -47,18 +86,9 @@ function candidateActions(game){
  if(checkpoint?.canPass)return [{checkpoint}];
  if(w.journey&&!w.blocked)return [];
  if(!johto&&!d.kantoStory?.mapAt&&K.modern(game))return [];
- const location=w.location,key=partyKey(game);
- const canStart=id=>{
-  if(!game.canChallenge(id))return false;
-  const recommended=game.recommendedChallengeParty(id);
-  return d.storyLosses?.[id]!==(recommended?.length?partyKey(game,recommended):key);
- };
- const ids=johto?(johtoLocations.get(location)||[]).filter(id=>!J.done(game,id)&&(id!=='j-league'||!d.johto.champion)):
-  [...(kantoLocations.get(location)||[]),...(kantoBattles[location]||[])].filter(id=>kantoPending(d,id,location));
- // The first visit still uses the surprise arrival trigger. Only a rematch
- // at that location can be started here after an earlier defeat.
- if(!johto&&location==='route-22'&&!d.badges.includes('brock')&&game.rivalProgress('rival-brock')?.state==='retry')ids.push('rival-brock');
- return ids.filter(canStart).map(id=>({id}));
+ const ids=localIds(game),retry=localRetry(game,ids);
+ if(retry!==undefined)return d.storyRetries[retry]===0?[{id:retry}]:[];
+ return ids.filter(id=>game.canChallenge(id)).map(id=>({id}));
 }
 function autoPage(scene){return scene?.mode==='dialogue'&&!scene.awaitChoice&&scene.next!=='close-recollection';}
 function pageDuration(scene){return Math.min(3200,Math.max(1400,(scene.pages[scene.index]?.length||0)*55));}
@@ -87,4 +117,4 @@ function tick(game,now){
  }
  return false;
 }
-module.exports={tick,autoPage,workPending,rememberLoss};
+module.exports={tick,autoPage,workPending,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};

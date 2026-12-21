@@ -169,6 +169,9 @@
         // Presentation and choices never spend phone-use actions.
         if(g.presentation?.()||!g.data.battle?.activityTrainer&&(g.data.battle?.kind==='trainer'||g.data.battle?.storyId))break;
         // Only presentation waits are skipped; every game transition still uses tick().
+        // A ready rematch owns the next turn, including the wait for
+        // the previous wild result to finish. Never spend an extra action here.
+        if(g.storyRetryReady?.())break;
         this.skipWaits(now);
         const world=g.data.johtoUnlocked?g.data.johtoWorld:g.data.kantoWorld;
         if(!g.data.battle&&(g.data.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))||world?.journey&&!g.data.pendingChallenge)&&g.controlTick(now)){this.dirty=true;moves++;continue;}

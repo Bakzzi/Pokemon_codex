@@ -87,6 +87,10 @@ for(const [platform,Type] of [['PC',PC],['Android',Android]]){
    g.endChallenge(false,clock(g));g.endChallenge(false,clock(g));finishDialogue(g);
    assert.equal(g.data.challengeDefeats[0],n);
   }
+  for(let n=0;n<10;n++){
+   assert.equal(g.automaticStoryTick(clock(g)),false);
+   const b=g.data.battle={kind:'wild'};g.onWildEnd(b,clock(g));g.data.battle=null;
+  }
   assert.ok(g.automaticStoryTick(clock(g)));
   assert.ok(g.data.battle.previousTrainingParty);
   assert.ok(counters.includes(g.data.activeId));

@@ -51,6 +51,7 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   super(saved,now,options);
   // Discard only the old training bonus, preserving defeat counts and saved parties.
   delete this.data.rematchTraining;
+  actions.restoreRetries(this.data);
   // Let an existing trip finish before choosing the following story destination.
   this.data.storyTravel ||= {enabled:options.storyAuto!==false};
  }
@@ -65,6 +66,12 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   return actions.tick(this,now);
  }
  storyWorkPending(){return actions.workPending(this);}
+ storyRetryReady(){
+  const d=this.data;
+  if(!d.storyRetries||d.battle||d.pendingBattle||this.presentation())return false;
+  const id=actions.localRetry(this);
+  return id!==undefined&&d.storyRetries[id]===0&&this.storyWorkPending();
+ }
  automaticStoryScene(){const s=this.presentation();return actions.autoPage(s)?{...s,autoAdvance:true}:s;}
  advanceScene(key,now=Date.now()){
   const scene=this.presentation(),prefix='story-pass:';
@@ -76,24 +83,68 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   return super.advanceScene(key,now);
  }
  endChallenge(won,now){
-  if(!won){
-   const b=this.data.battle;
-   actions.rememberLoss(this,b);
-   const id=b&&this.challengeAssistId(b),boss=b?.kind==='trainer'&&!b.activityTrainer&&this.challengeAssistBoss(id);
-   if(boss&&!b.drawn&&!b.assistDefeatRecorded&&!this.abandoningChallenge){
-    const counts=this.data.challengeDefeats||={};
-    counts[id]=Math.min(Number.MAX_SAFE_INTEGER,(counts[id]||0)+1);
-    b.assistDefeatRecorded=true;
-   }
-  }
+  if(!won)actions.rememberLoss(this,this.data.battle,this.abandoningChallenge);
   return super.endChallenge(won,now);
  }
  abandon(now=Date.now()){
   const battle=this.data.battle;let ok;
   this.abandoningChallenge=true;
   try{ok=super.abandon(now);}finally{this.abandoningChallenge=false;}
-  if(ok)actions.rememberLoss(this,battle);
+  if(ok)actions.rememberLoss(this,battle,true);
   return ok;
+ }
+ // Release only the opponent whose victory actually committed. A league
+ // keeps the same battle object until its final result is acknowledged.
+ finishTrainerWin(now){
+  const b=this.data.battle,result=super.finishTrainerWin(now);
+  actions.clearRetry(this,b);return result;
+ }
+ finishJohtoWin(now){
+  const b=this.data.battle,result=super.finishJohtoWin(now);
+  if(result)actions.clearRetry(this,b);return result;
+ }
+ completeRival(won,now){
+  const b=this.data.battle,result=super.completeRival(won,now);
+  if(won)actions.clearRetry(this,b);return result;
+ }
+ defeatOpponent(now,captured=false){
+  const b=this.data.battle,result=super.defeatOpponent(now,captured);
+  if(b?.kind==='wild'&&b.storyId)actions.clearRetry(this,b);
+  return result;
+ }
+ onWildEnd(b,now){
+  actions.wildEnded(this,b);
+  return super.onWildEnd(b,now);
+ }
+ newWild(now){
+  const result=super.newWild(now);
+  if(result!==false||actions.localRetry(this)===undefined)return result;
+  // A training outing uses only an accessible neighbouring habitat. Keep
+  // the story anchor, route credit and visits intact for the return.
+  const w=state(this),johto=!!this.data.johtoUnlocked,world=johto?JW:KW;
+  const area=w.location,prefix=area.startsWith('j-k-')?'j-k-':'';
+  const nearby=new Set();
+  if(!johto||prefix){
+   for(const path of KW.links)for(let i=0;i<path.length;i++){
+    if(prefix+path[i]!==area)continue;
+    for(const id of [path[i-1],path[i+1]])if(id)nearby.add(prefix+id);
+   }
+  }else for(const id of JW.townRoads[area.slice(2)]||[])nearby.add('j-'+id);
+  for(const id of nearby){
+   const place=world.byId.get(id);
+   if(!place||!world.canReach(this,place))continue;
+   if(super.newWild(now,this.wildOptions(place))!==false){
+    this.data.battle.trainingArea=id;
+    return true;
+   }
+  }
+  return false;
+ }
+ snapshot(now=Date.now()){
+  const s=super.snapshot(now),id=this.data.battle?.trainingArea;
+  const place=id&&(this.data.johtoUnlocked?JW:KW).byId.get(id);
+  if(place)s.location={id,name:place.name};
+  return s;
  }
  unlockJohto(now=Date.now(),ids){const ok=super.unlockJohto(now,ids);if(ok){this.data.storyTravel={enabled:true};this.autoTravelAttempt=null;}return ok;}
  advanceTravel(now){
@@ -125,6 +176,9 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   const d=this.data,w=state(this);
   if(!enabled(this)||!w||!this.storySafe(now)||d.suspendedWild||d.trainerSequence||d.mobileStory.safari.trip||this.hasTravelConflict(now)||w.journey||w.walk&&now<w.walk.at+w.walk.duration)return false;
   const target=goal(this);
+  // Stay for a local rematch even if the normal itinerary points elsewhere.
+  // Preserve the existing recovery trip for an old save stranded aboard.
+  if(!(w.location==='ss-anne'&&target==='vermilion')&&actions.localRetry(this)!==undefined)return false;
   // A migrated save may already stand inside an unchecked entrance. Restore
   // its local checkpoint rather than waiting forever with no passage action.
   const checkpoint=!d.johtoUnlocked&&!w.blocked&&(target==='saffron'&&!d.kantoStory.drinkAt||target==='route-23'&&!w.leaguePass);

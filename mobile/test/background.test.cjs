@@ -131,3 +131,22 @@ test('headless automatic gifts finish once with no paid action and a locked phon
   assert.ok(r.save.game.trainingDevice.obtainedAt);assert.equal(r.save.game.mobileStory.scene,null);
   const next=run(r.save,{touches:0,usageActive:true,usageMillis:0},now+39000);assert.ok(!next.save||next.save.game.trainingDevice.obtainedAt===r.save.game.trainingDevice.obtainedAt);
 });
+
+test('last wild result leaves the next background action banked until the rematch starts',()=>{
+ const groups=require('../../shared/kanto-journey.cjs').cases;
+ const g=new c.MobileCore.Adventure(playable().game,now),d=g.data;
+ d.badges=['brock','misty','surge','erika'];
+ d.kantoWorld.location='saffron';d.kantoStory.drinkAt=now;
+ d.mobileStory.silph.wins=[now,0,0];d.storyTravel.enabled=false;
+ const id=groups.find(x=>x.id==='trainers-silph').entries.at(-1);
+ d.storyRetries={[id]:1};d.challengeDefeats={[id]:11};
+ g.newWild(now);g.defeatOpponent(now);
+ assert.equal(d.storyRetries[id],0);
+ const input={usageActive:true,usageMillis:40000};
+ const save={format:1,game:d,mobile:{usageAt:now,usageMillis:40000,pausedAt:now,nextTick:now+2500}};
+ const waiting=run(save,input,now);
+ assert.equal(waiting.used,0);assert.ok(!waiting.save?.game.battle);
+ const result=run(waiting.save||save,{...input,usageMillis:60000},now+20000);
+ assert.equal(result.used,0);assert.equal(result.save.game.battle.storyId,id);
+ assert.equal(result.save.mobile.usageConsumed,0);
+});

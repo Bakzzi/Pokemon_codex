@@ -669,8 +669,8 @@ class Game {
     this.log(species.get(from).name+' → '+species.get(to).name+' 진화!','evolution',to,now);
     if(this.data.activeId===uid)this.animate('switch',{from,to,fromPokemon,toPokemon:this.snapshot(now).hero,text:species.get(to).name+'로 진화했다!'},now);return true;
   }
-  newWild(now){
-    const hero=this.data.owned[this.data.activeId],options=this.wildOptions(),id=pickWild(this.maxGeneration(),this.random,hero.level,options),p=species.get(id);
+  newWild(now,options=this.wildOptions()){
+    const hero=this.data.owned[this.data.activeId],id=pickWild(this.maxGeneration(),this.random,hero.level,options),p=species.get(id);
     if(!p)return false;
     this.data.manualSelection=false;
     this.data.pendingBattle=null;
@@ -780,18 +780,7 @@ class Game {
     return null;
   }
   challengeLossCount(id){
-    const defeats=this.data.challengeDefeats;
-    if(!defeats)return 0;
-    // One indoor trainer sequence can span many floors. Leaders, rivals and
-    // named story opponents always have independent defeat records.
-    if(typeof id==='string'&&id.startsWith('k-npc-')){
-      const K=require('../shared/kanto-journey.cjs'),node=K.nodes.get(id);
-      if(node&&!node.automatic){
-        const group=K.cases.find(c=>c.id===node.case);
-        if(group)return group.entries.reduce((sum,key)=>sum+(defeats[key]||0),0);
-      }
-    }
-    return defeats[id]||0;
+    return this.data.challengeDefeats?.[id]||0;
   }
   recommendedChallengeParty(id){
     if(this.challengeLossCount(id)<10)return null;

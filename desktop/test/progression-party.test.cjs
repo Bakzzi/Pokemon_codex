@@ -81,12 +81,16 @@ for(const [label,Type] of Object.entries({PC,Android})){
     assert.ok(g.rotateCollectionParty(now));assert.equal(d.slots[1],placed);
     assert.equal(d.slots[0],target);
   });
-  test(label+' assistance counts the whole indoor sequence, without sharing losses with the leader or another building',()=>{
+  test(label+' counts indoor losses separately for each opponent',()=>{
     const first='k-npc-silphco10f-1',second='k-npc-silphco2f-1',g=prepared(Type,first);
     assert.equal(g.recommendedChallengeParty(second),null);
     g.data.challengeDefeats[second]=1;
-    assert.equal(g.challengeLossCount(second),10);
-    assert.ok(g.recommendedChallengeParty(second)?.length);
+    assert.equal(g.challengeLossCount(first),9);
+    assert.equal(g.challengeLossCount(second),1);
+    assert.equal(g.recommendedChallengeParty(second),null);
+    g.data.challengeDefeats[first]++;
+    assert.ok(g.recommendedChallengeParty(first)?.length);
+    assert.equal(g.recommendedChallengeParty(second),null);
     for(const other of [5,'silph-giovanni','k-npc-saffrongym-1','k-npc-fightingdojo-1']){
       assert.equal(g.challengeLossCount(other),0);assert.equal(g.recommendedChallengeParty(other),null);
     }
@@ -137,7 +141,7 @@ for(const [label,Type] of Object.entries({PC,Android})){
     });
   }
   for(const id of [8,'j-league']){
-    test(label+' league '+id+' counts late losses at entry, retries only on change and preserves its team through five stages',()=>{
+    test(label+' league '+id+' counts late losses at entry, waits through training and preserves its team through five stages',()=>{
       let g=prepared(Type,id);
       const original=[...g.data.slots];
       assert.ok(g.challenge(id,now));pages(g);winStage(g);
@@ -146,6 +150,10 @@ for(const [label,Type] of Object.entries({PC,Android})){
       g.endChallenge(false,clock(g));pages(g);
       assert.equal(g.data.challengeDefeats[id],10);
       const beforeAssist=g.data.activeId;
+      for(let n=0;n<10;n++){
+        assert.equal(g.automaticStoryTick(clock(g)),false);
+        const b=g.data.battle={kind:'wild'};g.onWildEnd(b,clock(g));g.data.battle=null;
+      }
       assert.ok(g.automaticStoryTick(clock(g)));pages(g);
       const assist=[...g.data.slots];
       assert.notDeepEqual(assist,original);
@@ -170,6 +178,7 @@ for(const [label,Type] of Object.entries({PC,Android})){
         winStage(g);
       }
       assert.equal(g.data.battle,null);assert.deepEqual(g.data.slots,original);
+      assert.equal(g.challengeLossCount(id),0);assert.equal(g.data.storyRetries?.[id],undefined);
       assert.equal(g.data.activeId,beforeAssist);
       assert.equal(id===8?g.data.champion:g.data.johto.champion,true);
     });
