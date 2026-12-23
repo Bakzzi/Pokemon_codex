@@ -31,6 +31,8 @@ final class BackgroundAdventure {
         JSONObject mobile=save.optJSONObject("mobile"),game=save.optJSONObject("game");
         if(game==null||!StepService.usingPhone(context))return false;
         JSONObject map=game.optJSONObject(game.optLong("johtoUnlocked",0)>0?"johtoWorld":"kantoWorld"),distance=game.optJSONObject("mapTravel");
+        // Wake the shared engine for a pre-update balance even without new input.
+        if(distance!=null&&distance.optLong("bank",0)/Math.max(1,distance.optInt("cellCost",2000))>20)return true;
         // Touch notifications can arrive many times between the one-second service pulses.
         // The engine commits the same active-use timestamp with the debit.
         long total=usage(),mark=mobile==null?-1:mobile.optLong("backgroundMark",-1);

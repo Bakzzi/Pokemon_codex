@@ -31,6 +31,7 @@ class Adventure extends Engine{
     if(this.seasonResetOnLoad)saved=this.data;
     this.platform=options.platform||'mobile';
     steps.migrateAccount(this);
+    this.movementConvertedOnLoad=steps.convertOverflow(this);
     if(!this.data.mobileStory){
       // Any pre-existing game is a migration, including one at the first level.
       const existing=Object.keys(saved).length>0;
@@ -103,6 +104,7 @@ class Adventure extends Engine{
   grantMovementResource(){
     const a=this.data.mapTravel||={credit:0,bank:0,cellCost:steps.cost};
     a.bank=Math.min(Number.MAX_SAFE_INTEGER,(Number.isSafeInteger(a.bank)&&a.bank>=0?a.bank:0)+steps.cost);
+    steps.convertOverflow(this);
   }
   requestAction(kind,value,now=Date.now()){
     if(kind==='travel-actions')return require('./step-travel.cjs').exchangeForActions(this,now);
@@ -121,7 +123,20 @@ class Adventure extends Engine{
     if(ok)steps.beginIntent(this,before);return ok;
   }
   executeAction(a,now){const ok=super.executeAction(a,now);if(ok&&a.useBank&&this.platform==='mobile')require('./step-travel.cjs').useBank(this,true);return ok;}
-  cancelAction(id,now=Date.now(),reason){const ok=super.cancelAction(id,now,reason);if(ok&&reason!=='새 선택으로 변경'&&this.platform==='mobile'&&!require('./step-travel.cjs').hasIntent(this))require('./step-travel.cjs').bankRemainder(this);return ok;}
+  processActions(now){
+    const changed=super.processActions(now);
+    // A queued request reserves the entire bank until the route is known.
+    if(changed&&this.platform==='mobile')steps.convertOverflow(this);
+    return changed;
+  }
+  cancelAction(id,now=Date.now(),reason){
+    const ok=super.cancelAction(id,now,reason);
+    if(ok&&this.platform==='mobile'){
+      if(reason!=='새 선택으로 변경'&&!steps.hasIntent(this))steps.bankRemainder(this);
+      else steps.convertOverflow(this);
+    }
+    return ok;
+  }
   handoffTravel(now,immediate=false){return require('./step-travel.cjs').handoff(this,now,immediate);}
   controlTick(now=Date.now()){return this.handoffTravel(now)||super.controlTick(now)||this.advanceTravel(now);}
   canReserveCapture(id){return id!==131&&super.canReserveCapture(id);}

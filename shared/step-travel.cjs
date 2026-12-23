@@ -8,7 +8,7 @@ function touchPrice(game){
  const n=game.experienceBoost().count;
  return n>=251?400:n>=151?500:n>=100?600:n>=50?750:touchesPerCell;
 }
-const actionsPerResource=10;
+const actionsPerResource=10,bankLimit=20;
 const friendship=require('./friendship.cjs');
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
 function world(game){return game.data.johtoUnlocked?game.data.johtoWorld:game.data.kantoWorld;}
@@ -20,7 +20,12 @@ function migrateAccount(game){
  const scaled=n=>Math.min(Number.MAX_SAFE_INTEGER,count(n)*3);
  a.bank=scaled(a.bank);a.credit=scaled(a.credit);a.cellCost=cost;
 }
-function bankRemainder(game){const a=game.data.mapTravel;if(!a)return false;const credit=count(a.credit);a.bank=Math.min(Number.MAX_SAFE_INTEGER,count(a.bank)+credit);a.credit=0;return credit>0;}
+function bankRemainder(game){
+ const a=game.data.mapTravel;if(!a)return false;
+ const credit=count(a.credit);
+ a.bank=Math.min(Number.MAX_SAFE_INTEGER,count(a.bank)+credit);a.credit=0;
+ return convertOverflow(game)||credit>0;
+}
 function beginIntent(game,previous){if(game.platform==='mobile'&&!previous&&hasIntent(game))bankRemainder(game);}
 function observe(game,total){
  if(game.platform!=='mobile'||!valid(total))return false;
@@ -30,8 +35,9 @@ function observe(game,total){
  const delta=total===previous?0:(total-previous)*(cost/touchPrice(game));
  const moving=hasIntent(game),credit=moving?Math.min(Number.MAX_SAFE_INTEGER,count(saved?.credit)+delta):0;
  const bank=Math.min(Number.MAX_SAFE_INTEGER,count(saved?.bank)+(moving?0:count(saved?.credit)+delta));
- if(saved?.touchesObserved===total&&saved.credit===credit&&saved.bank===bank)return false;
- game.data.mapTravel={...saved,touchesObserved:total,credit,bank,cellCost:cost};return true;
+ if(saved?.touchesObserved===total&&saved.credit===credit&&saved.bank===bank)return convertOverflow(game);
+ game.data.mapTravel={...saved,touchesObserved:total,credit,bank,cellCost:cost};
+ convertOverflow(game);return true;
 }
 function useBank(game,executing=false){
  if(game.platform!=='mobile'||count(game.data.mapTravel?.bank)<cost)return false;
@@ -52,12 +58,23 @@ function actionWallet(game){
  const reserved=bankRequest(game)?stock:count(world(game)?.journey?.bankCells);
  return {stock,available:Math.max(0,stock-reserved),remaining:count(account?.bonusActions)};
 }
-function exchangeForActions(game,now){
+function exchange(game,quantity){
  if(game.platform!=='mobile')return false;
  const {available,remaining}=actionWallet(game);
- if(!available||remaining>Number.MAX_SAFE_INTEGER-actionsPerResource)return false;
+ // Reservations count toward the limit. Keep them funded even for old saves
+ // with a longer trip, and never spend the active route's separate credit.
+ const units=Math.min(quantity,available,Math.floor((Number.MAX_SAFE_INTEGER-remaining)/actionsPerResource));
+ if(units<=0)return false;
  const account=game.data.mapTravel;
- account.bank-=cost;account.bonusActions=remaining+actionsPerResource;
+ account.bank-=units*cost;account.bonusActions=remaining+units*actionsPerResource;
+ return true;
+}
+function convertOverflow(game){
+ const excess=Math.floor(count(game.data.mapTravel?.bank)/cost)-bankLimit;
+ return excess>0&&exchange(game,excess);
+}
+function exchangeForActions(game,now){
+ if(!exchange(game,1))return false;
  game.log('이동 자원 1개로 모험 행동 '+actionsPerResource+'회를 받았다!','item',null,now);return true;
 }
 function handoff(game,now,immediate=false){
@@ -136,4 +153,4 @@ function snapshot(game,state){
  const phase=queued?'queued':game.data.battle?.movementTrainer?'trainer':usingBank&&trainerPending(game)?'trainer-wait':usingBank?'moving':null;
  return {travelMode:'touches',roadProgress:null,movement:{count:Math.floor(bank/cost),remainder:Math.floor(bank%cost/unitsPerTouch),required:price,usingBank,phase},touchProgress:trip&&remaining!==0&&!usingBank?{completed:Math.floor(Math.min(cost,count(game.data.mapTravel?.credit))/unitsPerTouch),required:price,remainingCells:remaining}:null};
 }
-module.exports={cost,touchesPerCell,touchPrice,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,exchangeForActions,departing,trainerPending,handoff,start,migrate,advance,snapshot};
+module.exports={cost,touchesPerCell,touchPrice,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,convertOverflow,exchangeForActions,departing,trainerPending,handoff,start,migrate,advance,snapshot};

@@ -5,7 +5,8 @@
   class Progression{
     constructor(core,saved={}){
       this.game=core;this.consumed=Number.isSafeInteger(saved.consumed)?saved.consumed:0;
-      this.dirty=false;
+      // Commit a converted save even without new touches or a paid action.
+      this.dirty=core.movementConvertedOnLoad===true;
       this.lockConsumed=Number.isSafeInteger(saved.lockConsumed)?saved.lockConsumed:0;
       this.usageConsumed=Number.isSafeInteger(saved.usageConsumed)&&saved.usageConsumed>=0?saved.usageConsumed:0;
       this.usageBonusConsumed=Number.isSafeInteger(saved.usageBonusConsumed)&&saved.usageBonusConsumed>=0?saved.usageBonusConsumed:0;

@@ -182,3 +182,79 @@ test('a shared-cell destination keeps the entered road and charges only actual a
  p.observe({touches:5000+cells*1000});for(let i=0;i<cells;i++){assert.ok(settle(g));assert.equal(world(g).location,'route-4');}
  assert.equal(g.data.mapTravel.credit,0);const save=plain(g.data);g=new A(save,now);assert.ok(settle(g));assert.equal(world(g).location,'mt-moon');assert.equal(g.data.mapTravel.credit,0);assert.ok(settle(g));assert.equal(world(g).journey,null);
 });
+test('only whole resources above twenty become ten actions each, even for batched or replayed touches',()=>{
+ for(const stock of [0,19,20,21,30,100]){
+  const {g,p}=ready(),touches=5000+stock*1000+999;
+  p.observe({touches});
+  const remaining=Math.max(0,stock-20)*10;
+  assert.equal(g.data.mapTravel.bank,Math.min(stock,20)*6000+5994);
+  assert.equal(g.actionWallet().remaining,remaining);
+  assert.equal(view(g).movement.remainder,999);
+  p.dirty=false;p.observe({touches});p.observe({touches:touches-1});
+  assert.equal(p.dirty,false);assert.equal(g.actionWallet().remaining,remaining);
+  if(stock===20){
+   p.observe({touches:touches+1});
+   assert.equal(g.data.mapTravel.bank,120000);assert.equal(g.actionWallet().remaining,10);
+   assert.ok(g.requestAction('travel-actions',null,now));
+   assert.equal(g.actionWallet().stock,19);assert.equal(g.actionWallet().remaining,20);
+  }
+ }
+});
+test('legacy units, unspent actions and an active route survive conversion, restart and monthly rollover',()=>{
+ const {g}=ready();assert.ok(choose(g));
+ const saved=plain(g.data);
+ saved.mapTravel={touchesObserved:5000,credit:1300,bank:60900,bonusActions:17};
+ const loaded=new A(saved,now),p=new P(loaded);
+ assert.ok(p.dirty);
+ assert.equal(loaded.data.mapTravel.bank,122700);
+ assert.equal(loaded.data.mapTravel.credit,3900);
+ assert.equal(loaded.actionWallet().remaining,117);
+ const again=new A(plain(loaded.data),now);
+ assert.equal(new P(again).dirty,false);
+ assert.deepEqual(plain(again.data.mapTravel),plain(loaded.data.mapTravel));
+ const nextMonth=Date.parse('2026-11-02T06:00:00Z');
+ const cold=new A(plain(loaded.data),nextMonth);
+ again.resetSeason(nextMonth);
+ for(const h of [cold,again,new A(plain(cold.data),nextMonth)]){
+  assert.equal(h.data.mapTravel.bank,120600);assert.equal(h.data.mapTravel.credit,0);
+  assert.equal(h.data.mapTravel.touchesObserved,5000);
+  assert.equal(h.actionWallet().remaining,127);
+ }
+});
+test('route credit pays its own cells before arrival and cancellation returns only excess to actions',()=>{
+ const {g,p}=ready();assert.ok(choose(g));
+ p.observe({touches:27500});
+ assert.equal(g.data.mapTravel.credit,135000);assert.equal(g.actionWallet().remaining,0);
+ assert.ok(g.advanceTravel(now));assert.ok(settle(g));
+ assert.equal(g.data.mapTravel.bank,123000);assert.equal(g.actionWallet().remaining,10);
+ const other=ready();other.g.newWild(now);assert.ok(choose(other.g));
+ other.p.observe({touches:27500});
+ assert.ok(other.g.cancelAction(other.g.data.pendingActions[0].id,now));
+ assert.equal(other.g.data.mapTravel.bank,123000);assert.equal(other.g.actionWallet().remaining,20);
+});
+test('a saved bank request holds its reservation until execution or cancellation',()=>{
+ const {g,p}=ready();p.observe({touches:6000});g.newWild(now);assert.ok(choose(g));
+ assert.ok(g.requestAction('travel-bank',undefined,now));
+ const saved=plain(g.data);saved.mapTravel.bank=30*6000+42;
+ const waiting=new A(plain(saved),now);
+ assert.equal(waiting.actionWallet().available,0);assert.equal(waiting.actionWallet().remaining,0);
+ assert.ok(waiting.cancelAction(waiting.data.pendingActions[0].id,now));
+ assert.equal(waiting.data.mapTravel.bank,120042);assert.equal(waiting.actionWallet().remaining,100);
+ const going=new A(plain(saved),now);
+ assert.ok(going.processActions(now+10000));
+ assert.equal(world(going).journey.bankCells,1);
+ assert.equal(going.actionWallet().available,19);assert.equal(going.actionWallet().remaining,100);
+ assert.ok(going.advanceTravel(now+11000));assert.equal(going.data.mapTravel.bank,19*6000+42);
+});
+test('an existing reservation larger than the cap stays funded, and a reward over the cap is credited once',()=>{
+ const {g,p}=ready();p.observe({touches:25000});
+ assert.ok(p.claimMovementFixReward(now));assert.equal(g.actionWallet().remaining,10);
+ assert.equal(p.claimMovementFixReward(now),false);assert.equal(g.actionWallet().stock,20);
+ assert.ok(choose(g));assert.ok(g.requestAction('travel-bank',undefined,now));
+ const saved=plain(g.data),trip=saved.kantoWorld.journey;
+ trip.segments=Array.from({length:23},()=>trip.segments[0]);
+ trip.bankCells=23;saved.mapTravel.bank=25*6000+30;
+ const h=new A(saved,now);
+ assert.equal(h.data.mapTravel.bank,23*6000+30);assert.equal(h.actionWallet().remaining,30);
+ assert.equal(h.actionWallet().available,0);assert.equal(h.requestAction('travel-actions',null,now),false);
+});

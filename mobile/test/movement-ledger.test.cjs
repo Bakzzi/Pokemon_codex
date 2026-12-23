@@ -7,6 +7,10 @@ function fixture(){const g=new A({},now,{random:()=>.6});g.data.mobileStory.onbo
 const at=g=>Math.max(now,g.nextTick,g.data.switchUntil||0),balance=g=>(g.data.mapTravel?.bank||0)+(g.data.mapTravel?.credit||0);
 test('independent movement ledger stays balanced through 120 retargets, duplicate taps, partial touches and reloads',()=>{
  let {g,p}=fixture();p.observe({touches:100000});let total=600000,spent=0,seed=917;
+ // No activity ticks run in this scenario, so the converted eighty cells
+ // must remain available as exactly 800 actions throughout all retargets.
+ const converted=80*6000;
+ assert.equal(balance(g),120000);assert.equal(g.actionWallet().remaining,800);
  const choices=['pallet','route-1','viridian','route-2','forest','pewter','route-22','route-3'];
  for(let turn=0;turn<120;turn++){
   seed=(seed*1664525+1013904223)>>>0;const destination=choices[seed%choices.length],beforeSelection=balance(g),beforePoint=plain(g.data.kantoWorld.position);
@@ -14,10 +18,10 @@ test('independent movement ledger stays balanced through 120 retargets, duplicat
   const requested=g.requestAction('travel-bank',null,at(g));if(requested)assert.equal(g.requestAction('travel-bank',null,at(g)),false);
   for(let n=0;n<3;n++){
    const before=plain(g.data.kantoWorld.position),funds=balance(g);g.controlTick(at(g));const after=g.data.kantoWorld.position,dist=Math.abs(before.x-after.x)+Math.abs(before.y-after.y);
-   assert.ok(dist===0||dist===8,'movement changes only one adjacent cell');spent+=dist/8*6000;assert.equal(funds-balance(g),dist/8*6000,'only a physical cell consumes movement');assert.equal(balance(g),total-spent);
+   assert.ok(dist===0||dist===8,'movement changes only one adjacent cell');spent+=dist/8*6000;assert.equal(funds-balance(g),dist/8*6000,'only a physical cell consumes movement');assert.equal(balance(g),total-spent-converted);
   }
-  total+=2202;p.observe({touches:total/6});assert.equal(balance(g),total-spent);
-  const saved=plain(g.data),mobile=plain(p.checkpoint());g=new A(saved,at(g),{random:()=>.6});p=new P(g,mobile);p.observe({touches:total/6});p.observe({touches:total/6-1});assert.equal(balance(g),total-spent,'reload and repeated touch totals do not debit or credit');assert.equal(p.usageConsumed,0);assert.equal(g.data.badges.length,0);
+  total+=2202;p.observe({touches:total/6});assert.equal(balance(g),total-spent-converted);
+  const saved=plain(g.data),mobile=plain(p.checkpoint());g=new A(saved,at(g),{random:()=>.6});p=new P(g,mobile);p.observe({touches:total/6});p.observe({touches:total/6-1});assert.equal(balance(g),total-spent-converted,'reload and repeated touch totals do not debit or credit');assert.equal(g.actionWallet().remaining,800);assert.equal(p.usageConsumed,0);assert.equal(g.data.badges.length,0);
  }
  assert.ok(spent>20000);assert.equal(g.data.battle,null);
 });

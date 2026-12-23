@@ -24,3 +24,18 @@ test('permanent dex tiers only change the value of new touches, never the saved 
  assert.equal(loaded.experienceBoost().percent,251);
  assert.equal(loaded.data.johtoUnlocked,false);assert.deepEqual(loaded.data.badges,[]);
 });
+test('overflow uses the current dex price without rounding banked distance or changing desktop saves',()=>{
+ const PC=require('../../desktop/adventure.cjs').Adventure;
+ const saved=new Adventure({},now).data;
+ saved.mapTravel={cellCost:6000,touchesObserved:0,bank:21*6000+1,credit:0,bonusActions:3};
+ const pc=new PC(structuredClone(saved),now);
+ assert.deepEqual(pc.data.mapTravel,saved.mapTravel);
+ const g=new Adventure(saved,now);
+ for(const [n,price] of [[50,750],[100,600],[151,500],[251,400]]){
+  g.data.caught=Object.fromEntries(Array.from({length:n},(_,i)=>[i+1,now]));
+  const {touchesObserved,bonusActions}=g.data.mapTravel;
+  g.recordTravelTouches(touchesObserved+price-1);assert.equal(g.actionWallet().remaining,bonusActions);
+  g.recordTravelTouches(touchesObserved+price);assert.equal(g.actionWallet().remaining,bonusActions+10);
+  assert.equal(g.data.mapTravel.bank,120001);
+ }
+});

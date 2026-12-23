@@ -74,10 +74,10 @@ test('full game reset preserves phone-use statistics and discards only the prior
  assert.equal(f.run("$('usage-today').textContent"),'2시간 15분');assert.equal(f.run("$('usage-month').textContent"),'26시간 30분');assert.equal(f.run("$('usage-total').textContent"),'100시간 0분');assert.equal(f.stored().mobile.usageConsumed,360000000);
  assert.equal(f.stored().mobile.usageBonusConsumed,3);assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 0회');
 });
-test('parked app displays and banks touches without granting battles or experience',()=>{
+test('parked app banks touches without granting battles or experience up to twenty resources',()=>{
   const f=fixture();f.run("game.requestAction('story-travel',false)");f.start();const before=f.snapshot().game;
-  for(const touches of [9,10,20,25000]){f.status.touches=touches;f.tick();f.advance(10000);}
-  const after=f.snapshot().game;assert.equal(after.mapTravel.bank,before.mapTravel.bank+150000);assert.deepEqual({...after,mapTravel:null},{...before,mapTravel:null});assert.equal(f.snapshot().mobile.consumed,0);assert.equal(f.snapshot().mobile.usageConsumed,0);
+  for(const touches of [9,10,20,19000]){f.status.touches=touches;f.tick();f.advance(10000);}
+  const after=f.snapshot().game;assert.equal(after.mapTravel.bank,before.mapTravel.bank+114000);assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 0회');assert.deepEqual({...after,mapTravel:null},{...before,mapTravel:null});assert.equal(f.snapshot().mobile.consumed,0);assert.equal(f.snapshot().mobile.usageConsumed,0);
 });
 test('opening the app grants one movement compensation and preserves its receipt through reload and full reset',()=>{
  const f=fixture();f.start();let s=f.stored();assert.equal(s.game.mapTravel.bank,6000);assert.equal(s.mobile.movementFixRewardClaimed,true);assert.equal(f.run('notice'),'업데이트 보상으로 이동 자원 1개를 받았어요.');
@@ -148,4 +148,19 @@ test('reset requires a separate confirmation, discards progress and old touch cr
   f.run('$("reset-open").onclick();$("reset-accept").onclick()');const s=f.stored();
   assert.equal(Object.keys(s.game.owned).length,1);assert.deepEqual(Object.keys(s.game.caught),['25']);assert.deepEqual(s.game.badges,[]);assert.deepEqual(s.game.inventory,{});assert.equal(s.game.mapTravel.touchesObserved,3210);assert.equal(s.mobile.usageConsumed,654321);assert.equal(s.game.mobileStory.scene.sprite,'oak');assert.equal(f.run('$("reset-confirm").open'),false);
   f.run('mobileLifecycle(true,true)');assert.equal(f.snapshot().game.mobileStory.scene.sprite,'oak');assert.equal(f.snapshot().game.mapTravel.touchesObserved,3210);
+});
+test('home loads converted savings once, shows combined actions and retries a failed save without a second credit',()=>{
+ const f=fixture();f.start();
+ f.stored().game.mapTravel={cellCost:6000,bank:30*6000+36,touchesObserved:0,credit:0,bonusActions:7};
+ Object.assign(f.status,{usageMillis:40000,usageBonusActions:1});
+ f.setSaveOk(false);f.run('mobileLifecycle(true,true)');
+ assert.ok(f.snapshot().fatal);assert.equal(f.stored().game.mapTravel.bonusActions,7);
+ f.setSaveOk(true);f.run('retrySave()');
+ for(let i=0;i<2;i++){
+  assert.equal(f.run("$('move-stock').textContent"),'20개');
+  assert.equal(f.run("$('remaining-actions').textContent"),'남은 행동 110회');
+  assert.equal(f.stored().game.mapTravel.bank,120036);
+  assert.equal(f.stored().game.mapTravel.bonusActions,107);
+  f.run('mobileLifecycle(true,true)');
+ }
 });

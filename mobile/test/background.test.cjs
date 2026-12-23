@@ -150,3 +150,18 @@ test('last wild result leaves the next background action banked until the rematc
  assert.equal(result.used,0);assert.equal(result.save.game.battle.storyId,id);
  assert.equal(result.save.mobile.usageConsumed,0);
 });
+test('old excess commits once without new touches or a paid turn, then spends normally in either runtime',()=>{
+ const saved=pausedWithExchanges(0);
+ saved.game.mapTravel.bank=21*6000+36;
+ const idle={touches:0,usageMillis:0,usageActive:false};
+ const r=run(saved,idle);
+ assert.equal(r.used,0);assert.ok(r.changed);assert.equal(r.save.game.mapTravel.bank,120036);
+ assert.equal(r.save.game.mapTravel.bonusActions,10);assert.deepEqual(run(r.save,idle),{used:0});
+ const active=run(r.save,{touches:0,usageMillis:1000,usageActive:true},now+1000);
+ assert.equal(active.used,1);assert.equal(active.save.game.mapTravel.bonusActions,9);
+ const g=new c.MobileCore.Adventure(active.save.game,now+1000),p=new c.MobileProgression(g,active.save.mobile);
+ p.resume(now+1000);
+ for(let i=1;i<=10&&g.actionWallet().remaining===9;i++)p.live(now+1000+5000*i,{touches:0,usageMillis:1000});
+ assert.equal(g.actionWallet().remaining,8);assert.equal(p.usageConsumed,0);assert.equal(p.usageBonusConsumed,0);
+ assert.equal(g.data.mapTravel.bank,120036);
+});
