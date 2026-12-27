@@ -1,0 +1,46 @@
+{
+  "version": "0.1.121",
+  "versionCode": 123,
+  "platform": "android",
+  "channel": "android-preview",
+  "sourceCommit": "fbfc3c0fbc3de13c102538d6229aac33e2679266",
+  "sourceTag": "android-v0.1.121",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/android-v0.1.121",
+  "package": "io.github.bakzzi.pokemonidle",
+  "minSdk": 31,
+  "targetSdk": 36,
+  "artifact": "Pokemon-Idle-0.1.121.apk",
+  "bytes": 11913767,
+  "sha256": "1632b4788f06d05f95bce740d522adf07fa09f5b2c27ddaf002d099edc78d746",
+  "signingCertificateSha256": "5604ed4e294970f902dbb88ded471d487fd99cce1f907b9963c43a7f7b2a0a44",
+  "build": {
+    "commands": [
+      "npm.cmd run mobile:bundle",
+      "gradle --offline --no-daemon assembleRelease assembleReleaseAndroidTest lintRelease -x bundleGame"
+    ],
+    "buildTools": "36.1.0",
+    "node": "22.11.0",
+    "gradle": "8.13",
+    "agp": "8.13.0"
+  },
+  "validation": {
+    "embeddedFilesMatched": 481,
+    "bundleSha256": "35aae7862acbfe1219640c463901b696729e6b4fe6a3b1b357cb82072e223bb3",
+    "lintRelease": "passed",
+    "lintWarnings": 264,
+    "nodeTestsPassed": 1233,
+    "leagueItemRecovery": true,
+    "storyPartyAndAssist": true,
+    "usageCalendarAndRecommendation": true,
+    "storyErrands": true,
+    "packagedRewardRecovery": true,
+    "foregroundAndBackgroundCases": 30,
+    "packagedChromiumSlotLocksAndMonthlyResetWithAndroidBridgeFixture": true,
+    "githubDownloadSha256Matched": true,
+    "apkSignatureVerified": true
+  },
+  "retention": {
+    "publicLatest": "0.1.121",
+    "previousPublic": "0.1.120"
+  }
+}
