@@ -1,9 +1,25 @@
 'use strict';
 // Only same-origin bundled frames participate. The Android bridge lives in the host.
-let initialStateRequested=false;
+let initialStateRequested=false,requestId=0;
 function requestInitialState(){if(initialStateRequested)return;initialStateRequested=true;parent.postMessage({type:'ready'},location.origin);}
 document.addEventListener('DOMContentLoaded',requestInitialState,{once:true});
 window.buddy={
+  insights(kind){
+    const id=++requestId;
+    return new Promise((resolve,reject)=>{
+      const done=()=>{clearTimeout(timer);window.removeEventListener('message',reply);};
+      function reply(e){
+        if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='insights-result'||e.data.id!==id)return;
+        done();if(e.data.error)reject(Error('Unavailable'));else resolve(e.data.value);
+      }
+      const timer=setTimeout(()=>{done();reject(Error('No response'));},8000);
+      window.addEventListener('message',reply);
+      parent.postMessage({type:'insights',id,kind},location.origin);
+    });
+  },
+  partyView(open){parent.postMessage({type:'party-view',open},location.origin);},
+  onHide(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='panel-hide')fn();});},
+  onPartyBack(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='party-back')fn();});},
   onState(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='state')fn(e.data.state);});if(document.readyState!=='loading')requestInitialState();},
   onTab(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='tab')fn(e.data.tab);});},
   onDexBack(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='dex-back')fn();});},

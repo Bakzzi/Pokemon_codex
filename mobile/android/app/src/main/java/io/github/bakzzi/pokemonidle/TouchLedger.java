@@ -10,6 +10,13 @@ final class TouchLedger {
     private long lastScroll = -1;
     private int scrollWindow;
 
+    void rollover(long now, ZoneId zone) {
+        String currentDay = WalkingCounter.dayKey(now, zone);
+        String currentMonth = WalkingCounter.monthKey(now, zone);
+        if (!currentDay.equals(day)) { day = currentDay; today = 0; }
+        if (!currentMonth.equals(month)) { month = currentMonth; monthTotal = 0; }
+    }
+
     boolean record(boolean scroll, int window, long eventTime, long now, ZoneId zone) {
         if (scroll) {
             boolean repeats = lastScroll >= 0 && window == scrollWindow
@@ -19,10 +26,7 @@ final class TouchLedger {
             scrollWindow = window;
             if (repeats) return false;
         }
-        String currentDay = WalkingCounter.dayKey(now, zone);
-        String currentMonth = WalkingCounter.monthKey(now, zone);
-        if (!currentDay.equals(day)) { day = currentDay; today = 0; }
-        if (!currentMonth.equals(month)) { month = currentMonth; monthTotal = 0; }
+        rollover(now, zone);
         total++;
         today++;
         monthTotal++;

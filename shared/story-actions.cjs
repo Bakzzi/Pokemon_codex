@@ -28,22 +28,34 @@ const kantoRewards=[...K.nodes.values()].filter(n=>n.gift||['Lapras','Device'].i
  n.id==='k-fossil-restore'||n.id==='k-fishing-rod');
 const johtoRewards=[...J.nodes.values()].filter(n=>!n.starter&&
  (n.gift||n.egg||n.type==='odd-egg'||n.type==='dialogue'&&(n.item||n.inventory)));
-const transitRewards=new Set([...kantoRewards,...johtoRewards].filter(n=>!n.team).map(n=>n.id));
+// Some side events open wild encounters without giving an item. Include the
+// tower's prerequisite battle and each actual floor, never a synthetic win.
+const johtoEncounters=[...J.nodes.values()].filter(n=>
+ ['j-ruins','j-eusine','j-shrine'].includes(n.id)||n.group==='j-bell-tower');
+const transitRewards=new Set([...kantoRewards,...johtoRewards,...johtoEncounters].filter(n=>!n.team).map(n=>n.id));
+function johtoDestination(game,stops){
+ const w=game.data.johtoWorld;
+ if(!w||!J.active(game))return null;
+ for(const n of stops){
+  const location=JW.locationFor(n.id);
+  // Repeat eggs and optional starter choices always stay with the player.
+  if(J.done(game,n.id)||!J.available(game,n,location))continue;
+  if(w.location===location||JW.canReach(game,JW.byId.get(location)))return location;
+ }
+ return null;
+}
+function encounterDestination(game){return johtoDestination(game,johtoEncounters);}
 function rewardDestination(game){
- const d=game.data,johto=!!d.johtoUnlocked,world=johto?JW:KW,w=johto?d.johtoWorld:d.kantoWorld;
- if(!w||!johto&&(!K.modern(game)||!d.kantoStory.mapAt))return null;
- for(const n of johto?johtoRewards:kantoRewards){
-  const location=johto?JW.locationFor(n.id):n.location;
-  if(johto){
-   // Repeat eggs and optional starter choices always stay with the player.
-   if(J.done(game,n.id)||!J.available(game,n,location))continue;
-  }else{
-   if(K.done(game,n.id)||!K.prerequisite(game,n))continue;
-   if(n.id==='k-fishing-rod'&&(!K.done(game,'k-robber')||d.kantoStory.items?.['fishing-rod']))continue;
-   if(n.id==='k-fossil-restore'&&!w.visited.cinnabar&&!d.mobileStory.mansion.completedAt)continue;
-   if(n.offer==='Device'&&!w.visited[location]&&!d.kantoStory.roads['route-16']&&!d.kantoStory.roads['route-12'])continue;
-  }
-  if(w.location===location||world.canReach(game,world.byId.get(location),true))return location;
+ if(J.active(game))return johtoDestination(game,johtoRewards);
+ const d=game.data,w=d.kantoWorld;
+ if(!w||!K.modern(game)||!d.kantoStory.mapAt)return null;
+ for(const n of kantoRewards){
+  const location=n.location;
+  if(K.done(game,n.id)||!K.prerequisite(game,n))continue;
+  if(n.id==='k-fishing-rod'&&(!K.done(game,'k-robber')||d.kantoStory.items?.['fishing-rod']))continue;
+  if(n.id==='k-fossil-restore'&&!w.visited.cinnabar&&!d.mobileStory.mansion.completedAt)continue;
+  if(n.offer==='Device'&&!w.visited[location]&&!d.kantoStory.roads['route-16']&&!d.kantoStory.roads['route-12'])continue;
+  if(w.location===location||KW.canReach(game,KW.byId.get(location),true))return location;
  }
  return null;
 }
@@ -152,4 +164,4 @@ function tick(game,now){
  }
  return false;
 }
-module.exports={tick,autoPage,workPending,rewardDestination,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};
+module.exports={tick,autoPage,workPending,rewardDestination,encounterDestination,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};

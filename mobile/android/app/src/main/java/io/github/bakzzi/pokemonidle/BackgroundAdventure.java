@@ -6,6 +6,7 @@ import androidx.javascriptengine.JavaScriptSandbox;
 import androidx.javascriptengine.JavaScriptIsolate;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
@@ -66,7 +67,8 @@ final class BackgroundAdventure {
             for(int batch=0;batch<32;batch++){
                 before=store.backgroundSnapshot();if(before==null)break;
                 long count=TouchService.total(context),now=System.currentTimeMillis();
-                String code="MobileBackground.run("+JSONObject.quote(before.raw)+",{touches:"+count+",usageMillis:"+usage()+",usageBonusActions:"+usageBonus()+",usageActive:"+StepService.usingPhone(context)+"},"+now+")";
+                String day=WalkingCounter.dayKey(now,ZoneId.systemDefault());
+                String code="MobileBackground.run("+JSONObject.quote(before.raw)+",{touches:"+count+",usageDay:"+JSONObject.quote(day)+",usageMillis:"+usage()+",usageBonusActions:"+usageBonus()+",usageActive:"+StepService.usingPhone(context)+"},"+now+")";
                 JSONObject result=new JSONObject(isolate.evaluateJavaScriptAsync(code).get(30,TimeUnit.SECONDS));
                 if(result.getInt("used")==0&&!result.optBoolean("changed"))break;
                 if(!StepService.usingPhone(context)||!store.commitBackground(before,result.getJSONObject("save").toString()))break;

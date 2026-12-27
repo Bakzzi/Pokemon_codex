@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String load(){return readSave();}
         @JavascriptInterface public boolean save(String text){return writeSave(text);}
         @JavascriptInterface public boolean foreground(){return visible;}
+        @JavascriptInterface public String dailyHistory(){return DailyHistoryStore.read(MainActivity.this);}
         @JavascriptInterface public void ready(){runOnUiThread(()->{if(web!=null){jsReady=true;web.evaluateJavascript("window.mobileLifecycle("+visible+",true)",null);}});}
         @JavascriptInterface public String status(){
             StepService.sampleUsage();

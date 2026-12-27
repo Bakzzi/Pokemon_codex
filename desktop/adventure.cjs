@@ -3,13 +3,24 @@ const {Adventure:SharedAdventure}=require('../shared/adventure.cjs');
 const {balance}=require('./pokemon.cjs');
 const {monthOf}=require('./season.cjs');
 const safari=require('../shared/safari.cjs');
+const calendarDay=at=>new Date(at+9*3600000).toISOString().slice(0,10);
 class Adventure extends SharedAdventure{
+  recordUsage(at,output,total){
+    // Only the deltas accepted by observe(), never session baselines or message content.
+    const history=this.data.usageDays??={},key=calendarDay(at);
+    const row=history[key]??={output:0,total:0};
+    row.output+=output;row.total+=total;
+  }
+  usageSnapshot(now=Date.now()){
+    return {platform:'desktop',today:calendarDay(now),days:this.data.usageDays||{}};
+  }
   constructor(saved={},now=Date.now(),options={}){super(saved,now,{...options,platform:'desktop'});}
   snapshot(now=Date.now()){return {...super.snapshot(now),scene:this.presentation(),activityMode:'tokens'};}
   tick(now=Date.now()){return this.presentation()?this.sceneTick(now):super.tick(now);}
   resetSeason(now){
-    const {newMonthWork,workTokens}=this.data;
+    const {newMonthWork,workTokens,usageDays}=this.data;
     super.resetSeason(now);
+    if(usageDays)this.data.usageDays=usageDays;
     // A live encounter may have used part of the new activity before it ended.
     if(newMonthWork?.key===this.data.season.key)this.data.workTokens=Math.min(workTokens,newMonthWork.amount);
   }

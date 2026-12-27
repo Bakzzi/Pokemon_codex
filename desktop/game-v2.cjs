@@ -1031,7 +1031,9 @@ class Game {
         if(!baseline&&(prev||agent==='claude'||newSession)&&(!prev||at>=prev.at)){
           const delta=Math.max(0,counters.output_tokens-(prev?.output||0));
           this.data.outputTokens+=delta;this.creditWork(delta,now,at);
-          this.data.totalTokens+=Math.max(0,counters.total_tokens-(prev?.total||0));
+          const total=Math.max(0,counters.total_tokens-(prev?.total||0));
+          this.data.totalTokens+=total;
+          if(delta||total)this.recordUsage?.(at,delta,total);
         }
         if(!prev||at>=prev.at)this.data.baselines[id]={output:counters.output_tokens,total:counters.total_tokens,at};
       }

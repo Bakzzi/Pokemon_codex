@@ -27,7 +27,7 @@ function bankRemainder(game){
  return convertOverflow(game)||credit>0;
 }
 function beginIntent(game,previous){if(game.platform==='mobile'&&!previous&&hasIntent(game))bankRemainder(game);}
-function observe(game,total){
+function observe(game,total,day){
  if(game.platform!=='mobile'||!valid(total))return false;
  const saved=game.data.mapTravel;
  const previous=count(saved?.touchesObserved);
@@ -37,6 +37,14 @@ function observe(game,total){
  const bank=Math.min(Number.MAX_SAFE_INTEGER,count(saved?.bank)+(moving?0:count(saved?.credit)+delta));
  if(saved?.touchesObserved===total&&saved.credit===credit&&saved.bank===bank)return convertOverflow(game);
  game.data.mapTravel={...saved,touchesObserved:total,credit,bank,cellCost:cost};
+ // Count cells earned, even if movement or overflow spends them on this tick.
+ // A partial cell can span days and dex pricing changes. Persist it with the cursor.
+ if(delta>0&&/^\d{4}-\d{2}-\d{2}$/.test(day)){
+  const a=game.data.mapTravel,days=a.movementDays??={};
+  const remainder=saved?.earnedRemainder??((count(saved?.credit)+count(saved?.bank))%cost);
+  days[day]=count(days[day])+Math.floor((remainder+delta)/cost);
+  a.earnedRemainder=(remainder+delta)%cost;
+ }
  convertOverflow(game);return true;
 }
 function useBank(game,executing=false){

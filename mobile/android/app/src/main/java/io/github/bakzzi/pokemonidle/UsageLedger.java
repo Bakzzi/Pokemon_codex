@@ -5,10 +5,11 @@ import java.time.ZoneId;
 
 /** Observed phone-use time only; never infer time across service restarts. */
 public final class UsageLedger {
-    private static final long HOUR_MILLIS=3600000L;
+    static final long HOUR_MILLIS=3600000L;
     public long totalMillis, lastElapsed=-1, lastBoot=-1;
     public long bonusActions;
     private long streakRemainder;
+    long streakRemainder() { return streakRemainder; }
     public long todayMillis, monthMillis;
     public String day="",month="",monthSince="";
     public boolean monthPartial;

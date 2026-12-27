@@ -527,4 +527,4 @@ function tryCatch(rate,hp,maxHp,status,random=Math.random,bonus=0){
   while(checks<4&&Math.floor(random()*65536)<threshold)checks++;
   return {caught:checks===4,shakes:Math.min(checks,3),a};
 }
-module.exports={protocol,protocolLines,bestPartner,recommendedParty,matchupScore,combatant,abilityFor,step,canSwitch,switchWait,freeReplacement,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};
+module.exports={protocol,protocolLines,bestPartner,recommendedParty,matchupScore,previewDamage,combatant,abilityFor,step,canSwitch,switchWait,freeReplacement,addPartner,invalidate,prepareNextTrainer,catchValue,tryCatch,engine,readMon,restoreAppearance,scoreMove,movePresentation,dex};

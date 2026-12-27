@@ -99,7 +99,8 @@ class Adventure extends Engine{
   passCheckpoint(id,now){return world.pass(this,id,now);}
   advanceTravel(now){return world.active(this)&&world.advance(this,now);}
   onWildEnd(b,now){if(world.active(this))world.encounterEnded(this,b);}
-  recordTravelTouches(total){return steps.observe(this,total);}
+  recommendedParty(){return require('./recommended-party.cjs').snapshot(this);}
+  recordTravelTouches(total,day){return steps.observe(this,total,day);}
   actionWallet(){return steps.actionWallet(this);}
   grantMovementResource(){
     const a=this.data.mapTravel||={credit:0,bank:0,cellCost:steps.cost};

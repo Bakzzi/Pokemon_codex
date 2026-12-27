@@ -51,6 +51,8 @@ function storyArtwork(requirement){
 }
 function dexList(){selected=null;memberUid=null;detailSignature='';render();document.querySelector('.dex-layout').scrollTop=dexListScroll;}
 function switchTab(value){
+  if(value==='usage'){value='journal';journalTab='usage';journalSignature='';}
+  if(value!=='journal')globalThis.Insights?.stop();
   if(value!=='challenge')globalThis.WorldMap?.close();
   tab=['collection','challenge','journal','daycare','connections'].includes(value)?value:'collection';
   if(tab==='challenge')globalThis.WorldMap?.show();
@@ -300,13 +302,17 @@ function journalRows(entries){
   });
 }
 for(const b of document.querySelectorAll('[data-journal-tab]'))b.onclick=()=>{
-  journalTab=b.dataset.journalTab;journalSignature='';renderJournal();
+  journalTab=b.dataset.journalTab;journalSignature='';renderJournal();$('journal').scrollTop=0;
 };
 function renderJournal(){
   if(!state)return;
+  if(journalTab==='usage')globalThis.Insights?.showCalendar();
+  else globalThis.Insights?.stop();
   const signature=JSON.stringify([state.journal,state.summary,state.adventureRecords,state.dialogueMemories,journalTab]);if(signature===journalSignature)return;journalSignature=signature;
   for(const b of document.querySelectorAll('[data-journal-tab]'))b.setAttribute('aria-selected',String(b.dataset.journalTab===journalTab));
   $('journal-summary').hidden=journalTab!=='summary';$('journal-detail').hidden=journalTab!=='detail';
+  if($('journal-usage'))$('journal-usage').hidden=journalTab!=='usage';
+  if(journalTab==='usage')return;
   const s=state.summary,c=s.counts;
   $('summary-since').textContent='이번 시즌 · '+new Date(s.since).toLocaleString('ko-KR');
   const stats=[['wins','배틀 승리'],['catch','새로운 포획'],['level','레벨 상승'],['evolution','진화'],['hatch','부화'],['xp','얻은 경험치']];
@@ -395,4 +401,5 @@ function renderNursery(){
   if(d.egg)$('hatch-progress').append(progressCard(d.egg.name+'의 알을 품는 중',d.egg.progress,d.egg.required,'코딩을 이어가면 부화해요. 부모를 데려와도 알은 남아요.',d.egg.id));
 }
 
+globalThis.Insights?.init(()=>state);
 initConnections();switchTab(tab);window.buddy.onState(s=>{state=s;render();});

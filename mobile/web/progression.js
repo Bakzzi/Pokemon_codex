@@ -1,6 +1,10 @@
 'use strict';
 (function(root){
   const usageMillisPerAction=20000,backgroundInterval=1000,workPerAction=250;
+  function localDay(now=Date.now()){
+    const date=new Date(now);
+    return new Date(now-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  }
   // Persist this cursor in the SAME atomic file as game progress.
   class Progression{
     constructor(core,saved={}){
@@ -87,7 +91,7 @@
         this.usageAt=now;this.usageMillis=totals.usageMillis;
         if(this.game.data.battle)delete this.game.data.battle.resumeAfterLock;
       }
-      if(this.game.recordTravelTouches?.(totals.touches))this.dirty=true;
+      if(this.game.recordTravelTouches?.(totals.touches,totals.usageDay||localDay(now)))this.dirty=true;
     }
     claimMovementFixReward(now){
       if(this.game.platform!=='mobile'||this.movementFixRewardClaimed||!Number.isSafeInteger(now)||now<0)return false;
@@ -199,5 +203,6 @@
     challengeTick(now){const g=this.game;if(g.presentation?.())return g.sceneTick(now);return this.engineTick(now,0).changed||g.controlTick(now);}
     checkpoint(){return {consumed:this.consumed,lockConsumed:this.lockConsumed,usageConsumed:this.usageConsumed,usageBonusConsumed:this.usageBonusConsumed,backgroundMark:this.backgroundMark,usageAt:this.usageAt,usageMillis:this.usageMillis,pausedAt:this.pausedAt,nextTick:this.game.nextTick,movementFixRewardClaimed:this.movementFixRewardClaimed,storyPending:!!this.game.storyWorkPending?.(),battlePending:this.freeBattlePending()};}
   }
+  Progression.localDay=localDay;
   root.MobileProgression=Progression;if(typeof module==='object')module.exports=Progression;
 })(globalThis);

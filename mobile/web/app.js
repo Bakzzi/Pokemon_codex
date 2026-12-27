@@ -1,5 +1,24 @@
 'use strict';
 const $=id=>document.getElementById(id),native=window.Android;
+let partyOpen=false;
+function usageSnapshot(){
+  const today=MobileProgression.localDay(),days=JSON.parse(native.dailyHistory());
+  for(const [date,movement] of Object.entries(game.data.mapTravel?.movementDays||{})){
+    (days[date]??={}).movement=movement;
+  }
+  const status=JSON.parse(native.status());
+  return {platform:'mobile',today,days,month:{touches:status.monthlyTouches,usageMillis:status.usageMonthlyMillis}};
+}
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==$('panel').contentWindow)return;
+  const {type,id,kind,open}=e.data||{};
+  if(type==='party-view'){partyOpen=!!open;return;}
+  if(type!=='insights'||!['usage','party'].includes(kind))return;
+  const reply={type:'insights-result',id};
+  try{reply.value=kind==='usage'?usageSnapshot():game.recommendedParty();}
+  catch(error){reply.error=true;native.reportError(String(error));}
+  e.source.postMessage(reply,location.origin);
+});
 let saved,game,progression,active=false,updatePaused=false,ready=false,notice='',fatal=false,lastSave=0,panelTab='collection',panelDetail=false,nativeState={touches:0};
 let touchSettingsPage=null,lastCommitted;
 function load(){
@@ -42,12 +61,18 @@ function snapshot(){return {...game.panelState(),scene:game.automaticStoryScene(
 function formatUsage(millis){const minutes=Math.floor((Number.isFinite(millis)&&millis>0?millis:0)/60000);return Math.floor(minutes/60).toLocaleString('ko-KR')+'시간 '+minutes%60+'분';}
 function publish(){if(fatal){$('app-notice').textContent=notice;return;}const s=snapshot();for(const id of ['battle','panel'])$(id).contentWindow.postMessage({type:'state',state:s},location.origin);renderScene(s);renderActionWallet();$('app-notice').textContent=notice;}
 function openPanel(tab){panelTab=tab;panelDetail=false;$('back').textContent='‹ 모험으로';$('adventure').hidden=true;$('panel-wrap').hidden=false;$('panel').contentWindow.postMessage({type:'tab',tab},location.origin);publish();}
-function back(){if($('reset-confirm').open){$('reset-confirm').close();return true;}if($('touch-guide').open){$('touch-guide').close();return true;}if($('settings').open){$('settings').close();return true;}if(!$('panel-wrap').hidden){if(panelDetail){panelDetail=false;$('back').textContent='‹ 모험으로';$('panel').contentWindow.postMessage({type:'dex-back'},location.origin);return true;}$('adventure').hidden=false;$('panel-wrap').hidden=true;return true;}return false;}
+function showAdventure(){
+  partyOpen=false;
+  $('adventure').hidden=false;$('panel-wrap').hidden=true;
+  $('panel').contentWindow.postMessage({type:'panel-hide'},location.origin);
+}
+$('usage-open').onclick=()=>openPanel('usage');
+function back(){if(partyOpen){partyOpen=false;$('panel').contentWindow.postMessage({type:'party-back'},location.origin);return true;}if($('reset-confirm').open){$('reset-confirm').close();return true;}if($('touch-guide').open){$('touch-guide').close();return true;}if($('settings').open){$('settings').close();return true;}if(!$('panel-wrap').hidden){if(panelDetail){panelDetail=false;$('back').textContent='‹ 모험으로';$('panel').contentWindow.postMessage({type:'dex-back'},location.origin);return true;}showAdventure();return true;}return false;}
 window.mobileBack=()=>$('save-error').open||back();
 function action(action,value){
   if(fatal||updatePaused)return;
   if(action==='panel'){openPanel(value);return;}
-  if(action==='story-open'){$('adventure').hidden=false;$('panel-wrap').hidden=true;return;}
+  if(action==='story-open'){showAdventure();return;}
   let ok=true;
   try{
     if(['travel','world-pass','travel-bank','travel-actions','fossil-choice'].includes(action))refreshNative();
@@ -55,7 +80,7 @@ function action(action,value){
     else if(action==='action-cancel')ok=game.cancelAction(value);
     else if(action==='capture-reserve')ok=game.reserveCapture(value,1);
     else if(action==='capture-cancel')ok=game.reserveCapture(value,0);
-    else if(action==='challenge'){ok=game.challenge(value);if(ok){$('adventure').hidden=false;$('panel-wrap').hidden=true;}}
+    else if(action==='challenge'){ok=game.challenge(value);if(ok)showAdventure();}
     else if(action==='scene-next'){if(!game.advanceScene(value))return;}
     else if(action==='challenge-cancel')ok=game.cancelChallenge();
     else if(action==='safari-return')ok=game.returnSafari();

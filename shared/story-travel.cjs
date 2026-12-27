@@ -39,7 +39,7 @@ function johtoGoal(g){
  return id==='j-league-lance'?'j-k-indigo':id?JW.locationFor(id):null;
 }
 function goal(g){return g.data.johtoUnlocked?johtoGoal(g):kantoGoal(g);}
-function destination(g){return actions.rewardDestination(g)||goal(g);}
+function destination(g){return actions.rewardDestination(g)||actions.encounterDestination(g)||goal(g);}
 function state(g){return g.data.johtoUnlocked?g.data.johtoWorld:g.data.kantoWorld;}
 function enabled(g){return g.data.storyTravel?.enabled!==false;}
 function progressKey(g,target){

@@ -87,6 +87,11 @@ async function start(){
   widgetPlacement.place({x,y,width,height});
   win.on('closed',()=>app.quit());
   ipcMain.on('ready',event=>{if(event.sender===win?.webContents||event.sender===panel?.webContents)publish(true);});
+  ipcMain.handle('insights',(event,kind)=>{
+    if(event.sender!==panel?.webContents||event.senderFrame!==panel.webContents.mainFrame)return null;
+    if(kind==='usage')return game.usageSnapshot();
+    return kind==='party'?game.recommendedParty():null;
+  });
   ipcMain.on('action',(event,{action,value}={})=>{
     if(event.sender!==win?.webContents&&event.sender!==panel?.webContents)return;
     if(action==='reset-game'){resetProgress().catch(error=>{console.error(error);notice='초기화를 완료하지 못했어요.';publish(true);});return;}

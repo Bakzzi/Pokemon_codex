@@ -13,6 +13,7 @@ public final class StepService extends Service {
     static volatile StepService instance;
     private LockLedger locks;
     private UsageLedger usage;
+    private DailyHistoryStore daily;
     private android.content.SharedPreferences prefs;
     private long boot;
     private long lockEpoch;
@@ -66,13 +67,17 @@ public final class StepService extends Service {
         super.onCreate();prefs=getSharedPreferences("steps",0);
         boot=Settings.Global.getInt(getContentResolver(),Settings.Global.BOOT_COUNT,-1);
         locks=new LockLedger();locks.totalMillis=prefs.getLong("lockMillis",0);locks.start(locked(this),SystemClock.elapsedRealtime(),boot);
-        usage=new UsageLedger();usage.totalMillis=prefs.getLong("usageMillis",0);usage.bonusActions=prefs.getLong("usageBonusActions",0);usage.day=prefs.getString("usageDay","");usage.todayMillis=prefs.getLong("usageTodayMillis",0);usage.month=prefs.getString("usageMonth","");usage.monthMillis=prefs.getLong("usageMonthMillis",0);usage.monthSince=prefs.getString("usageMonthSince","");usage.monthPartial=prefs.getBoolean("usageMonthPartial",false);usage.rollover(System.currentTimeMillis(),ZoneId.systemDefault());usage.start(usingPhone(this),SystemClock.elapsedRealtime(),boot);
+        usage=new UsageLedger();usage.totalMillis=prefs.getLong("usageMillis",0);usage.bonusActions=prefs.getLong("usageBonusActions",0);usage.day=prefs.getString("usageDay","");usage.todayMillis=prefs.getLong("usageTodayMillis",0);usage.month=prefs.getString("usageMonth","");usage.monthMillis=prefs.getLong("usageMonthMillis",0);usage.monthSince=prefs.getString("usageMonthSince","");usage.monthPartial=prefs.getBoolean("usageMonthPartial",false);
+        daily=new DailyHistoryStore(this,prefs);
+        daily.history.seed(usage.day,"usageMillis",usage.todayMillis);
+        daily.history.rollover(usage,System.currentTimeMillis(),ZoneId.systemDefault());
+        usage.start(usingPhone(this),SystemClock.elapsedRealtime(),boot);
         lockEpoch=prefs.getLong("lockEpoch",0)+(locks.locked?1:0);
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("walking","모험 기록",NotificationManager.IMPORTANCE_LOW));
         int types=Build.VERSION.SDK_INT>=34?ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE:0;
         startForeground(7,notification(this,TouchService.today(this)),types);
-        prefs.edit().remove("monitorError").apply();instance=this;persist();
+        prefs.edit().remove("monitorError").apply();persist();instance=this;
         IntentFilter dates=new IntentFilter();dates.addAction(Intent.ACTION_DATE_CHANGED);dates.addAction(Intent.ACTION_TIME_CHANGED);dates.addAction(Intent.ACTION_TIMEZONE_CHANGED);dates.addAction(Intent.ACTION_SCREEN_ON);dates.addAction(Intent.ACTION_SCREEN_OFF);dates.addAction(Intent.ACTION_USER_PRESENT);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(dateChanged,dates,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(dateChanged,dates);
         clockRegistered=true;scheduleMidnight();clock.postDelayed(pulse,10000);BackgroundAdventure.get(this).request();
@@ -84,11 +89,11 @@ public final class StepService extends Service {
         long elapsed=SystemClock.elapsedRealtime();
         if(locked&&!locks.locked)lockEpoch++;
         long oldMinute=usage.todayMillis/60000;
-        locks.sample(locked,elapsed,boot);usage.sample(forced==null?usingPhone(this):!forced,elapsed,boot,System.currentTimeMillis(),ZoneId.systemDefault());persist();if(oldMinute!=usage.todayMillis/60000)queueNotification();BackgroundAdventure.get(this).request();
+        locks.sample(locked,elapsed,boot);daily.history.sample(usage,forced==null?usingPhone(this):!forced,elapsed,boot,System.currentTimeMillis(),ZoneId.systemDefault());persist();if(oldMinute!=usage.todayMillis/60000)queueNotification();BackgroundAdventure.get(this).request();
     }
     private void scheduleMidnight(){clock.removeCallbacks(midnight);clock.postDelayed(midnight,Math.max(1000,WalkingCounter.nextMidnight(System.currentTimeMillis(),ZoneId.systemDefault())-System.currentTimeMillis()));}
-    private synchronized void refreshClock(){long now=System.currentTimeMillis();usage.rollover(now,ZoneId.systemDefault());persist();queueNotification();scheduleMidnight();}
-    private void persist(){prefs.edit().putLong("lockMillis",locks.totalMillis).putLong("lockEpoch",lockEpoch).putLong("usageMillis",usage.totalMillis).putLong("usageBonusActions",usage.bonusActions).putString("usageDay",usage.day).putLong("usageTodayMillis",usage.todayMillis).putString("usageMonth",usage.month).putLong("usageMonthMillis",usage.monthMillis).putString("usageMonthSince",usage.monthSince).putBoolean("usageMonthPartial",usage.monthPartial).commit();}
+    private synchronized void refreshClock(){long now=System.currentTimeMillis();daily.history.rollover(usage,now,ZoneId.systemDefault());persist();TouchService.noteDay(now);queueNotification();scheduleMidnight();}
+    private void persist(){daily.save(usage.day).putLong("lockMillis",locks.totalMillis).putLong("lockEpoch",lockEpoch).putLong("usageMillis",usage.totalMillis).putLong("usageBonusActions",usage.bonusActions).putString("usageDay",usage.day).putLong("usageTodayMillis",usage.todayMillis).putString("usageMonth",usage.month).putLong("usageMonthMillis",usage.monthMillis).putString("usageMonthSince",usage.monthSince).putBoolean("usageMonthPartial",usage.monthPartial).commit();}
     @Override public int onStartCommand(Intent i,int f,int id) { observeLock(null);return START_STICKY; }
     @Override public void onDestroy() { observeLock(null);instance=null;clock.removeCallbacksAndMessages(null);notificationWorker.shutdown();if(clockRegistered)unregisterReceiver(dateChanged);super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
