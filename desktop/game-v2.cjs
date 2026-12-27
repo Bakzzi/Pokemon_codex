@@ -907,7 +907,12 @@ class Game {
     }
     const boss=this.battleBoss(b);this.log(`${boss.name}에게 승리!${boss.badge?' '+boss.badge+' 획득':''}`,'badge',null,now);
     if(b.bossIndex<8){if(!this.data.badges.includes(boss.id))this.data.badges.push(boss.id);const gift=this.awardStarterGift(boss.id,now),flute=boss.id==='erika'&&training.awardFlute(this,now);this.endChallenge(true,now);if(gift)this.data.animation.text=boss.name+'에게 승리! '+species.get(this.data.owned[gift].id).name+' Lv.10이 동료가 됐다!';if(flute)this.data.animation.text='민화에게 승리! 무지개뱃지와 포켓몬피리를 받았다!';}
-    else if(b.bossIndex<12){this.data.leagueBest=Math.max(this.data.leagueBest,b.bossIndex-7);battleEngine.prepareNextTrainer(this,b);b.bossIndex++;b.foeIndex=0;this.nextTrainer(now);}
+    else if(b.bossIndex<12){
+      this.data.leagueBest=Math.max(this.data.leagueBest,b.bossIndex-7);
+      const next=this.battleBoss({...b,bossIndex:b.bossIndex+1});
+      battleEngine.prepareNextTrainer(this,b,next.team,now);
+      b.bossIndex++;b.foeIndex=0;this.nextTrainer(now);
+    }
     else {
       const first=!this.data.champion;this.data.champion=true;this.data.leagueBest=5;
       this.log(first?'관동 챔피언 달성! 출현 보너스를 얻었다. 성도 지방은 원할 때 선택할 수 있다.':'관동 챔피언 타이틀을 지켰다!','champion',null,now);

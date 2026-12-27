@@ -504,16 +504,59 @@ function addPartner(game,b,uid){
   if(sim.requestState)sim.makeRequest(sim.requestState);
   persist(b,sim);
 }
-function prepareNextTrainer(game,b){
+function recoverLeagueParty(game,b,team,now){
+  const {inventory,slots}=game.data;
+  if(!consumables.items.some(item=>inventory?.[item.id]>0))return;
+  const foes=team.map(p=>combatant(p.id,p.level,p.moves,p));
+  const candidates=[];
+  for(const uid of slots){
+    const p=b.party[uid];
+    if(!p||game.isBoarded(uid))continue;
+    // Rate the restored member, including fainted partners and depleted moves.
+    // Give both specialists and partners covering several opponents a chance.
+    const ready=combatant(p.id,p.level,p.moves,p);
+    const scores=foes.map(foe=>matchupScore(ready,foe));
+    const priority=Math.max(...scores)+scores.reduce((a,v)=>a+v,0)/scores.length;
+    const useful=new Map();
+    for(const foe of foes){
+      let best=0,pick;
+      for(const id of p.moves){
+        const move=simMoves.get(id);
+        if(!move)continue;
+        const damage=previewDamage(ready,foe,move);
+        if(damage>best){best=damage;pick=id;}
+      }
+      if(pick)useful.set(pick,(useful.get(pick)||0)+1);
+    }
+    // A partner with only a utility move (e.g. Transform) also needs PP.
+    if(!useful.size&&p.moves.length===1)useful.set(p.moves[0],1);
+    const attacks=[...useful].sort((a,b)=>b[1]-a[1]).map(([id])=>({id,max:ready.pp[id]}));
+    candidates.push({p,priority,attacks});
+  }
+  for(const {p,attacks} of candidates.sort((a,b)=>b.priority-a.priority||a.p.hp/a.p.maxHp-b.p.hp/b.p.maxHp)){
+    const used=consumables.treatMember(inventory,p,attacks);
+    if(!used.size)continue;
+    const details=[...used].map(([id,n])=>consumables.byId.get(id).name+' '+n+'개').join(', ');
+    game.log('다음 승부 준비 · '+species.get(p.id).name+'에게 '+details+' 사용','battle',p.id,now);
+  }
+}
+function prepareNextTrainer(game,b,nextTeam,now){
   const sim=cache.get(b)||(b.sim?engine(game,b):null);
   for(const [uid,p]of Object.entries(b.party)){
     const mon=sim?.p1.pokemon.find(m=>m.name==='u'+uid);
-    // HP, PP and major status carry between League battles. Transform's
-    // temporary moves, stat stages and other volatile effects do not.
-    if(mon){p.moves=mon.baseMoveSlots.map(s=>dex.moves.get(s.id).num);p.pp=Object.fromEntries(mon.baseMoveSlots.map(s=>[dex.moves.get(s.id).num,s.pp]));}
+    // Restore base moves before checking the bag. Unhealed HP, PP and
+    // major status carry over, but temporary effects do not.
+    if(mon){
+      const base=mon.baseMoveSlots.map(s=>[dex.moves.get(s.id).num,s.pp]);
+      // A level gained from the last knockout may have unlocked another move.
+      p.moves=p.level!==mon.level?[...game.data.owned[uid].moves]:base.map(([id])=>id);
+      const pp=new Map(base);
+      p.pp=Object.fromEntries(p.moves.map(id=>[id,pp.get(id)??simMoves.get(id)?.pp??10]));
+    }
     p.stages={};delete p.appearance;
   }
   delete b.field;delete b.pendingSwitch;invalidate(b);
+  if(nextTeam?.length)recoverLeagueParty(game,b,nextTeam,now);
 }
 function invalidate(b){if(!b)return;cache.delete(b);delete b.sim;delete b.simBoss;}
 function catchValue(catchRate,hp,maxHp,status){

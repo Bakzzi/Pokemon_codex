@@ -173,7 +173,12 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   if(n.type==='rival'){const p=J.init(this).rivals[n.id] ||= {};p.state='won';p.wonAt=now;}
   if(b.johtoLeague){
    this.data.johto.leagueBest=Math.max(this.data.johto.leagueBest,b.foeStage+1);
-   if(b.foeStage<4){battle.prepareNextTrainer(this,b);const next=J.league[++b.foeStage];b.foeIndex=0;b.bossIndex=next.id;b.storyId=next.id;b.johtoId=next.id;this.nextTrainer(now);return true;}
+   if(b.foeStage<4){
+    const next=J.league[b.foeStage+1];
+    battle.prepareNextTrainer(this,b,next.team,now);
+    b.foeStage++;b.foeIndex=0;b.bossIndex=next.id;b.storyId=next.id;b.johtoId=next.id;
+    this.nextTrainer(now);return true;
+   }
   }
   this.data.pendingBattle=null;this.restoreWild(now);this.animate('result',{text:storyText.outcome(this,n)},now);return true;
  }

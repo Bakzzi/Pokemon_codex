@@ -11,6 +11,8 @@ const items=[
   {id:38,identifier:'ether',name:'PP에이드',referencePrice:1200,priceEstimated:true,description:'기술 하나의 PP 10 회복'},
 ].map(item=>({...item,weight:economy.stonePrice/item.referencePrice}));
 const byId=new Map(items.map(item=>[item.id,item])),totalWeight=items.reduce((sum,item)=>sum+item.weight,0);
+const potionHp=200,etherPp=10;
+const reviveHp=max=>Math.max(1,Math.floor(max/2));
 const dropChance=economy.evolutionDropChance/economy.stonePoolSize*totalWeight;
 // Finite seasonal supplies. These are not part of the general stone pool.
 const limitedEvolutionItems=[
@@ -99,14 +101,38 @@ function use(game,b,sim,choice){
   if(choice.id===25&&target.hp>=target.maxhp||choice.id===27&&!target.status&&!target.volatiles.confusion||choice.id===38&&(!slot||slot.pp>=slot.maxpp))return false;
   game.data.inventory[item.id]--;
   sim.add('buddyitem',sim.p1.active[0],String(item.id),target.name);
-  if(item.id===25)sim.heal(200,target,target,sim.dex.items.get('hyperpotion'));
+  if(item.id===25)sim.heal(potionHp,target,target,sim.dex.items.get('hyperpotion'));
   if(item.id===27){if(target.status)target.cureStatus();target.removeVolatile('confusion');}
   if(item.id===28){
-    target.fainted=false;target.faintQueued=false;target.hp=Math.max(1,Math.floor(target.maxhp/2));target.status='';target.statusState=sim.initEffectState({id:'',target});
+    target.fainted=false;target.faintQueued=false;target.hp=reviveHp(target.maxhp);target.status='';target.statusState=sim.initEffectState({id:'',target});
     target.switchFlag=false;target.forceSwitchFlag=false;target.side.pokemonLeft++;
     sim.add('buddyrevive',target);
   }
-  if(item.id===38){slot.pp=Math.min(slot.maxpp,slot.pp+10);const base=target.baseMoveSlots.find(s=>s.id===slot.id);if(base&&base!==slot)base.pp=slot.pp;sim.add('buddypp',target,sim.dex.moves.get(slot.id).name);}
+  if(item.id===38){slot.pp=Math.min(slot.maxpp,slot.pp+etherPp);const base=target.baseMoveSlots.find(s=>s.id===slot.id);if(base&&base!==slot)base.pp=slot.pp;sim.add('buddypp',target,sim.dex.moves.get(slot.id).name);}
   return true;
 }
-module.exports={items,byId,economy,dropChance,drop,pickEvolutionItem,choose,use,limitedById,initEvolutionItems,grantEvolutionItem,dropEvolutionItem};
+// Between League opponents there is no active simulator or turn to spend.
+// Only the surviving party record and the real bag change together.
+function treatMember(inventory,p,attacks){
+  const used=new Map();
+  function spend(id){
+    if(!count(inventory[id]))return false;
+    inventory[id]--;
+    used.set(id,(used.get(id)||0)+1);
+    return true;
+  }
+  if(p.hp<=0){
+    if(!spend(28))return used;
+    p.hp=reviveHp(p.maxHp);
+    p.status=null;p.statusTurns=0;
+  }
+  if(p.status&&spend(27)){p.status=null;p.statusTurns=0;}
+  // Save a Hyper Potion for later if the only injury is a scratch.
+  while(p.hp<=p.maxHp*.8&&spend(25))p.hp=Math.min(p.maxHp,p.hp+potionHp);
+  for(const {id,max} of attacks){
+    const pp=p.pp[id]??max;
+    if(pp<max&&pp<=max/4&&spend(38))p.pp[id]=Math.min(max,pp+etherPp);
+  }
+  return used;
+}
+module.exports={items,byId,economy,dropChance,drop,pickEvolutionItem,choose,use,treatMember,limitedById,initEvolutionItems,grantEvolutionItem,dropEvolutionItem};
