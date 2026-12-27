@@ -4,11 +4,11 @@
 const K=require('./kanto-journey.cjs'),J=require('./johto.cjs');
 const KW=require('./kanto-world.cjs'),JW=require('./johto-world.cjs');
 const actions=require('./story-actions.cjs');
-function kantoGoal(g){
+function kantoStages(g){
  const d=g.data,s=d.kantoStory,m=d.mobileStory,w=d.kantoWorld;
- if(!s?.mapAt||m.onboarding!=='done')return null;
+ if(!s?.mapAt||m.onboarding!=='done')return [];
  const done=id=>K.done(g,id),badge=id=>d.badges.includes(id);
- const stages=[
+ return [
   ['pewter',badge('brock')],['mt-moon',K.cases.find(c=>c.id==='moon-path').entries.every(done)],['cerulean',badge('misty')],
   ['route-24',done('k-bridge-rocket')],['sea-cottage',done('k-bill')],['cerulean',done('k-robber')],
   // The ship has no land encounters to train after a loss. Stop at the
@@ -25,8 +25,8 @@ function kantoGoal(g){
   ['route-23',!!w.leaguePass],['victory-road',K.trainersDone(g,'victory-path')],
   ['indigo',!!d.champion]
  ];
- return stages.find(([,done])=>!done)?.[0]||null;
 }
+function kantoGoal(g){return kantoStages(g).find(([,done])=>!done)?.[0]||null;}
 const johtoOrder=[
  'j-sprout','j-falkner','j-well-boss','j-bugsy','j-ilex','j-whitney','j-sudowoodo','j-burned','j-morty',
  'j-kimono-4','j-lighthouse','j-chuck','j-medicine','j-amphy','j-jasmine','j-red-gyarados','j-generator-3',
@@ -214,4 +214,4 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   return s;
  }
 };}
-module.exports={withStoryTravel,goal,kantoGoal,johtoGoal,johtoOrder};
+module.exports={withStoryTravel,goal,kantoGoal,kantoStages,johtoGoal,johtoOrder};

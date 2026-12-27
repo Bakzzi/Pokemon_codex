@@ -68,6 +68,7 @@ body .tabs button:focus-visible,button:focus-visible{outline:2px solid #f0da94;o
 .party-short .slot-tag{padding:1px 3px;margin:0 2px}
 .party-member{padding:9px;gap:9px;min-height:68px}
 .party-member img{width:44px;height:44px}
+.party-target .assist-status{color:#ffe087;font-weight:600}
 .party-member b{font-size:14px}
 .party-member p{margin:4px 0 0;line-height:1.45;color:#d5e3bb}
 .party-member .party-level{margin-left:6px}

@@ -164,4 +164,4 @@ function tick(game,now){
  }
  return false;
 }
-module.exports={tick,autoPage,workPending,rewardDestination,encounterDestination,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};
+module.exports={tick,autoPage,workPending,rewardDestination,encounterDestination,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry,localIds};

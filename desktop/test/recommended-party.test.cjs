@@ -3,6 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {Adventure:PC}=require('../adventure.cjs'),{Adventure:Android}=require('../../mobile/adventure.cjs');
 const {existing}=require('./helpers/kanto-fixture.cjs');
 const {snapshot}=require('../../shared/recommended-party.cjs');
+const {upcoming,segment}=require('../../shared/story-party.cjs');
+const K=require('../../shared/kanto-journey.cjs');
 const battle=require('../battle.cjs'),{data,species}=require('../pokemon.cjs');
 const now=Date.parse('2026-12-27T03:00:00Z'),options={random:()=>.43};
 function fixture(Type){
@@ -31,6 +33,19 @@ function pages(game){
   }
 }
 const uids=rows=>rows.map(r=>r.uid);
+const resetSection=(d,id)=>{
+  const ids=K.cases.find(c=>c.id===id).entries;
+  for(const key of ids)delete d.kantoStory.cleared[key];
+  return ids;
+};
+function saffron(Type){
+  const game=fixture(Type),d=game.data,m=d.mobileStory;
+  d.badges=['brock','misty','surge','erika'];
+  d.trainingDevice.rocketWonAt=m.scopeObtainedAt=m.rescue.completedAt=d.kantoWorld.visited.diglett=now;
+  Object.assign(m.silph,{completedAt:now,wins:[now,now,now]});
+  d.kantoWorld.location='route-7';
+  return {game,d,ids:resetSection(d,'trainers-gym-5')};
+}
 for(const [platform,Type] of Object.entries({PC,Android})){
   test(platform+' compares the real roster, moves and locks without changing a saved battle',()=>{
     const game=fixture(Type),d=game.data;
@@ -38,7 +53,7 @@ for(const [platform,Type] of Object.entries({PC,Android})){
     d.daycare={parents:[7,21],progress:0,required:1000,produced:false,offspring:[],startedAt:now};
     assert.ok(game.challenge(0,now));
     const view=inspect(game);
-    assert.equal(view.kind,'trainer');assert.equal(view.target,game.battleBoss().name);
+    assert.equal(view.kind,'trainer');assert.equal(view.target,'회색체육관');
     assert.deepEqual(uids(view.current),d.slots);
     assert.equal(view.recommended[0].uid,25);assert.equal(view.recommended[5].uid,null);
     assert.ok(view.recommended[0].locked&&view.recommended[5].locked);
@@ -53,9 +68,9 @@ for(const [platform,Type] of Object.entries({PC,Android})){
   });
   test(platform+' tracks a revealed rematch and uses the tactical planner across saves',()=>{
     const game=fixture(Type),d=game.data;
-    assert.equal(inspect(game),null);
+    assert.equal(inspect(game).target,'회색체육관');
     d.switchUntil=now+200;
-    assert.ok(game.challenge(0,now));assert.equal(inspect(game),null);
+    assert.ok(game.challenge(0,now));assert.equal(inspect(game).kind,'pending');
     assert.ok(game.cancelChallenge(now));d.switchUntil=0;
     assert.ok(game.challenge(0,now));pages(game);
     game.endChallenge(false,game.nextTick+3000);pages(game);
@@ -70,33 +85,39 @@ for(const [platform,Type] of Object.entries({PC,Android})){
     d.pendingChallenge={index:0,queuedAt:now};
     assert.equal(inspect(game).kind,'pending');
     d.pendingChallenge=null;d.kantoWorld.location='pallet';
-    assert.equal(inspect(game),null);
+    assert.equal(inspect(game).kind,'story');
   });
-  test(platform+' prioritizes the current wild encounter, invalidates moves and conceals reserves',()=>{
+  test(platform+' keeps story recommendations through wild encounters, queues and ambient trainers',()=>{
     const game=fixture(Type),d=game.data;
+    const expected=inspect(game);
     game.newWild(now);d.battle.foe=battle.combatant(129,9,[150]);
+    assert.deepEqual(inspect(game),expected);
     assert.ok(game.challenge(0,now));
     const view=inspect(game);
-    assert.equal(view.kind,'wild');assert.equal(view.target,species.get(129).name);
-    assert.match(view.current[0].reason,/전기쇼크\(전기\) ×2/);
-    d.owned[25].moves=[45];
-    assert.match(inspect(game).current[0].reason,/울음소리/);
-    d.battle=null;assert.equal(inspect(game),null);
+    assert.deepEqual(view,{...expected,kind:'pending'});
+    d.owned[9].moves=[45];
+    assert.ok(view.recommended.some(p=>p.uid===9));
+    assert.ok(!inspect(game).recommended.some(p=>p.uid===9));
+    d.battle=null;assert.equal(inspect(game).kind,'pending');
     d.pendingChallenge=null;d.switchUntil=0;game.nextTick=now;
     assert.ok(game.challenge(0,now));
     d.battle.activityTrainer=true;
     const limited=inspect(game);
-    assert.match(limited.summary,/\/1/);
+    assert.match(limited.summary,/\/2/);
     for(const p of game.battleBoss().team.slice(1))assert.ok(!JSON.stringify(limited).includes(species.get(p.id).name));
   });
-  test(platform+' restricts league analysis to the current stage and preserves the native turn',()=>{
+  test(platform+' covers the whole league before and during a live turn without disclosing the champion',()=>{
     const game=fixture(Type),d=game.data;
     d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.location='indigo';
+    const preview=inspect(game);
+    assert.equal(preview.target,'석영고원 · 포켓몬리그');
+    assert.equal(upcoming(game).stages.length,5);
     assert.ok(game.challenge(8,now));pages(game);
     battle.step(game,d.battle);
     assert.ok(d.battle.sim);
-    const view=inspect(game),boss=game.battleBoss();
-    assert.equal(view.target,boss.name);assert.ok(view.summary.endsWith('/'+boss.team.length));
+    const view=inspect(game),boss=game.challengeAssistBoss(8);
+    assert.equal(view.target,preview.target);assert.ok(view.summary.endsWith('/'+boss.team.length));
+    assert.deepEqual(uids(view.recommended),uids(preview.recommended));
     const expected=battle.recommendedParty(game,Object.values(d.owned),boss.team);
     assert.deepEqual(uids(view.recommended).sort(),expected.sort());
     assert.ok(!JSON.stringify(view).includes(data.bosses[12].name));
@@ -113,12 +134,14 @@ for(const [platform,Type] of Object.entries({PC,Android})){
     assert.notEqual(next.uid,first.uid);
     assert.ok(next.reason.includes(species.get(d.battle.foe.id).name));
   });
-  test(platform+' honors the actual wild ability and avoids recommending an ineffective attack',()=>{
+  test(platform+' ignores wild abilities and checks immunity against the actual story team',()=>{
     const game=fixture(Type),d=game.data;
     game.newWild(now);d.battle.foe=battle.combatant(170,12,[33],{ability:10});
     assert.doesNotMatch(inspect(game).current[0].reason,/전기쇼크/);
     d.battle.foe.ability=35;
-    assert.match(inspect(game).current[0].reason,/전기쇼크/);
+    assert.doesNotMatch(inspect(game).current[0].reason,/전기쇼크/);
+    d.owned[25].moves=[84];
+    assert.match(inspect(game).current[0].reason,/유효한 공격기 없음/);
   });
   test(platform+' reads known regional retries without initializing travel or exposing future events',()=>{
     const game=existing(Type,now,options),d=game.data;
@@ -127,13 +150,103 @@ for(const [platform,Type] of Object.entries({PC,Android})){
     d.mobileStory.scene=null;d.switchUntil=0;game.nextTick=now;
     const id='j-sprout-sage-1';
     d.johtoWorld.location='j-violet';d.storyRetries={[id]:1};
-    assert.equal(inspect(game),null);
+    assert.equal(inspect(game).target,'모다피탑의 수행');
+    assert.deepEqual(upcoming(game).stages,[1,2,3]);
     assert.ok(game.challenge(id,now));
     const current=inspect(game);
-    assert.equal(current.target,game.battleBoss().name);
+    assert.equal(current.target,'모다피탑의 수행');
     d.mobileStory.scene=null;d.battle=null;
     assert.equal(inspect(game).kind,'retry');
     d.johtoWorld.location='j-route32';delete d.johtoWorld.roadProgress;
-    assert.equal(inspect(game),null);
+    assert.equal(inspect(game).kind,'story');
+    d.johtoWorld.location='j-k-indigo';
+    Object.assign(d.johto.cleared,{'j-dragon-den':now,'j-victory-road':now});
+    assert.equal(inspect(game).target,'성도 포켓몬리그');
+    assert.deepEqual(upcoming(game).stages,[5,5,5,5,6]);
+    assert.doesNotMatch(JSON.stringify(inspect(game)),/목호/);
+  });
+  test(platform+' previews both gym trainers and the leader on approach and drops only completed stages',()=>{
+    const {game,d,ids}=saffron(Type);
+    d.kantoWorld.journey={destination:'saffron',storyAuto:true};
+    const initial=inspect(game);
+    assert.equal(initial.target,'노랑체육관');
+    assert.deepEqual(upcoming(game).stages,[2,4,4]);
+    assert.deepEqual(upcoming(game).team,[...ids,5].flatMap(id=>game.challengeAssistBoss(id).team));
+    assert.match(initial.scope,/관원 2명과 관장/);
+    d.kantoWorld.journey=null;d.kantoWorld.location='saffron';
+    resetSection(d,'trainers-saffron');
+    assert.deepEqual(inspect(game),initial);
+    d.kantoStory.cleared[ids[0]]=now;
+    assert.match(inspect(game).scope,/관원 1명과 관장/);
+    assert.deepEqual(upcoming(game).stages,[4,4]);
+    d.kantoStory.cleared[ids[1]]=now;
+    assert.equal(inspect(game).scope,'관장전');
+    assert.equal(upcoming(game).id,5);
+  });
+  test(platform+' uses the displayed gym party on the attempt after ten losses and restores the training party',()=>{
+    const {game,d,ids:[id,second]}=saffron(Type);
+    d.kantoWorld.location='saffron';
+    const original=[...d.slots];d.slotLocks[0]=true;
+    d.challengeDefeats={[id]:9};
+    assert.match(inspect(game).status,/9패/);
+    assert.equal(game.recommendedChallengeParty(id),null);
+    assert.ok(game.challenge(id,now));pages(game);
+    assert.deepEqual(d.slots,original);
+    game.endChallenge(false,game.nextTick+3000);pages(game);
+    assert.equal(game.challengeLossCount(id),10);
+    assert.equal(game.recommendedChallengeParty(second),null);
+    assert.equal(game.recommendedChallengeParty(5),null);
+    const expected=inspect(game);
+    assert.match(expected.status,/자동 편성/);
+    assert.notDeepEqual(uids(expected.recommended),original);
+    assert.ok(game.challenge(id,game.nextTick+5000));pages(game);
+    assert.deepEqual(d.slots,uids(expected.recommended));
+    assert.equal(d.slots[0],25);
+    assert.match(inspect(game).status,/도전 중/);
+    game.endChallenge(false,game.nextTick+3000);pages(game);
+    assert.deepEqual(d.slots,original);
+  });
+  test(platform+' includes unfinished building encounters without naming unannounced opponents',()=>{
+    const {game,d}=saffron(Type);
+    Object.assign(d.mobileStory.silph,{completedAt:0,wins:[now,0,0]});
+    game.rivalProgress('rival-silph').state='unseen';
+    const ids=resetSection(d,'trainers-silph');
+    assert.equal(upcoming(game).stages.length,ids.length+3);
+    assert.equal(inspect(game).target,'실프주식회사');
+    assert.doesNotMatch(JSON.stringify(inspect(game)),/비주기|그린|로이|로사|silph/);
+    d.kantoStory.cleared[ids[0]]=now;
+    assert.equal(upcoming(game).stages.length,ids.length+2);
+    d.trainingDevice.rocketWonAt=0;
+    assert.equal(segment(game,'rocket-grunt').stages.length,3);
+    const others=resetSection(d,'trainers-hideout');
+    assert.equal(segment(game,'rocket-grunt').stages.length,3+others.length);
+  });
+  test(platform+' includes the actual leader and both remaining trainers in every Kanto gym',()=>{
+    const game=fixture(Type),d=game.data;
+    for(const index of K.order){
+      const ids=resetSection(d,'trainers-gym-'+index);
+      assert.equal(ids.length,2);
+      const expected=[...ids,index].flatMap(id=>game.challengeAssistBoss(id).team);
+      const group=segment(game,ids[0]);
+      assert.deepEqual(group.team,expected);
+      assert.match(group.target,/체육관$/);
+      assert.equal(group.stages.length,3);
+    }
+  });
+  test(platform+' keeps the league lineup on the way, at entry and after changing stages',()=>{
+    const game=fixture(Type),d=game.data;
+    d.badges=data.bosses.slice(0,8).map(b=>b.id);
+    d.kantoWorld.location='victory-road';d.kantoWorld.journey={destination:'indigo'};
+    d.challengeDefeats={8:10};
+    const preview=inspect(game);
+    assert.equal(preview.target,'석영고원 · 포켓몬리그');
+    d.kantoWorld.location='indigo';d.kantoWorld.journey=null;
+    assert.ok(game.challenge(8,now));pages(game);
+    assert.deepEqual(d.slots,uids(preview.recommended));
+    for(let i=9;i<=12;i++){
+      d.battle.bossIndex=i;d.battle.foeIndex=0;game.nextTrainer(now);
+      assert.deepEqual(uids(inspect(game).recommended),uids(preview.recommended));
+      assert.deepEqual(d.slots,uids(preview.recommended));
+    }
   });
 }

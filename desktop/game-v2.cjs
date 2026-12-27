@@ -789,8 +789,11 @@ class Game {
   }
   recommendedChallengeParty(id){
     if(this.challengeLossCount(id)<10)return null;
-    const boss=this.challengeAssistBoss(id);
-    if(!boss?.team.length)return null;
+    const group=require('../shared/story-party.cjs').segment(this,id);
+    return group?this.planStoryParty(group,false):null;
+  }
+  planStoryParty(boss,preview=true){
+    const {id}=boss;
     const owned=Object.values(this.data.owned).filter(p=>!this.isBoarded(p.uid)&&species.get(p.id).generation<=this.maxGeneration());
     const fixed=this.data.slots.filter((uid,i)=>this.data.slotLocks[i]&&owned.some(p=>p.uid===uid));
     const capacity=fixed.length+this.data.slotLocks.filter(locked=>!locked).length;
@@ -800,8 +803,13 @@ class Game {
       owned.map(p=>[p.uid,p.id,p.level,p.moves,p.ability,p.abilitySlot,p.gender,p.happiness])]);
     if(this.challengeAssistCache?.key===key)return this.challengeAssistCache.party;
     const party=battleEngine.recommendedParty(this,owned,boss.team,fixed,capacity,options);
-    this.challengeAssistCache={id,key,party,practice:options.practice};
+    if(!preview)this.challengeAssistCache={id,key,party,practice:options.practice};
     return party;
+  }
+  arrangeStoryParty(team){
+    const {slots,slotLocks}=this.data;
+    const replacements=team.filter(uid=>!slots.includes(uid));
+    return slots.map((uid,i)=>slotLocks[i]||team.includes(uid)?uid:replacements.shift()??null);
   }
   useChallengeAssist(b,now){
     if(b.foeIndex!==0||b.previousTrainingParty||b.activityTrainer)return;
@@ -812,10 +820,8 @@ class Game {
     if(this.challengeAssistCache?.practice)b.practice=this.challengeAssistCache.practice;
     const current=this.data.slots.filter(uid=>uid!==null&&!this.isBoarded(uid));
     if(current.length===team.length&&team.every(uid=>current.includes(uid)))return;
-    const locked=new Set(this.data.slots.filter((uid,i)=>this.data.slotLocks[i]));
-    const replacements=team.filter(uid=>!locked.has(uid));
     b.previousTrainingParty={slots:[...this.data.slots],activeId:this.data.activeId};
-    this.data.slots=this.data.slots.map((uid,i)=>this.data.slotLocks[i]?uid:replacements.shift()??null);
+    this.data.slots=this.arrangeStoryParty(team);
     this.data.activeId=team[0];
     b.party=Object.fromEntries(team.map(uid=>[uid,this.memberCombatant(this.data.owned[uid])]));
     this.log('추천 팀으로 도전했어요. 승부가 끝나면 기존 출전 팀으로 돌아와요.','challenge',null,now);

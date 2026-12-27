@@ -255,7 +255,7 @@ const strategyTools={
   damage:previewDamage,preview:practiceBattle,
 };
 function recommendedParty(game,owned,team,fixed=[],capacity=6,options){
-  const opponents=team.map(p=>combatant(p.id,p.level,p.moves));
+  const opponents=team.map(p=>combatant(p.id,p.level,p.moves,p));
   const rows=owned.map(p=>{
     const member=game.memberCombatant(p);
     const metrics=options?.losses>=20?opponents.map(()=>({})):null;

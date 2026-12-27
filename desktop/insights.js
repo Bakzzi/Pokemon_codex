@@ -137,10 +137,11 @@ globalThis.Insights=(()=>{
       const current=data?.current||state.slots,team=el('div','party-current');
       for(const slot of current)team.append(memberCard(slot,roster.get(slot.uid),true));
       body.replaceChildren(el('h3','','현재 파티'),team);
-      if(!data){body.append(el('p','party-empty','상대가 정해지면 유리한 동료와 기술을 알려 줄게요.'));return;}
-      const label={wild:'야생',trainer:'배틀 중',pending:'대기 중',retry:'재도전'}[data.kind];
+      if(!data){body.append(el('p','party-empty','다음 도전이 정해지면 추천 파티가 표시돼요.'));return;}
+      const label={story:'다음 공략',trainer:'공략 중',pending:'도전 예약',retry:'재도전'}[data.kind];
       const target=el('div','party-target');
-      target.append(el('small','',label),el('strong','',data.target),el('p','',data.summary));
+      target.append(el('small','',label),el('strong','',data.target),el('p','',data.scope),el('p','',data.summary));
+      if(data.status)target.append(el('p','assist-status',data.status));
       body.prepend(target);
       const proposed=el('div','party-proposed');
       for(const slot of data.recommended)proposed.append(memberCard(slot,roster.get(slot.uid),false));
