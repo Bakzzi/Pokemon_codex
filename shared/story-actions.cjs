@@ -22,6 +22,32 @@ for(const n of J.nodes.values()){
  johtoLocations.get(location).push(n.id);
 }
 
+// Route to the actual one-time event. Its existing dialogue/battle still owns
+// the receipt, so a reload, an evolution or a previous season cannot duplicate it.
+const kantoRewards=[...K.nodes.values()].filter(n=>n.gift||['Lapras','Device'].includes(n.offer)||
+ n.id==='k-fossil-restore'||n.id==='k-fishing-rod');
+const johtoRewards=[...J.nodes.values()].filter(n=>!n.starter&&
+ (n.gift||n.egg||n.type==='odd-egg'||n.type==='dialogue'&&(n.item||n.inventory)));
+const transitRewards=new Set([...kantoRewards,...johtoRewards].filter(n=>!n.team).map(n=>n.id));
+function rewardDestination(game){
+ const d=game.data,johto=!!d.johtoUnlocked,world=johto?JW:KW,w=johto?d.johtoWorld:d.kantoWorld;
+ if(!w||!johto&&(!K.modern(game)||!d.kantoStory.mapAt))return null;
+ for(const n of johto?johtoRewards:kantoRewards){
+  const location=johto?JW.locationFor(n.id):n.location;
+  if(johto){
+   // Repeat eggs and optional starter choices always stay with the player.
+   if(J.done(game,n.id)||!J.available(game,n,location))continue;
+  }else{
+   if(K.done(game,n.id)||!K.prerequisite(game,n))continue;
+   if(n.id==='k-fishing-rod'&&(!K.done(game,'k-robber')||d.kantoStory.items?.['fishing-rod']))continue;
+   if(n.id==='k-fossil-restore'&&!w.visited.cinnabar&&!d.mobileStory.mansion.completedAt)continue;
+   if(n.offer==='Device'&&!w.visited[location]&&!d.kantoStory.roads['route-16']&&!d.kantoStory.roads['route-12'])continue;
+  }
+  if(w.location===location||world.canReach(game,world.byId.get(location),true))return location;
+ }
+ return null;
+}
+
 // Each opponent owns its wait. A league run has one entry id including late losses.
 function restoreRetries(d){
  // Old saves only remembered the party that lost. Start one finite wait for
@@ -88,7 +114,12 @@ function candidateActions(game){
     d.trainerSequence||d.mobileStory.safari.trip||d.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))||!w)return [];
  const checkpoint=w.blocked&&(johto?JW:KW).checkpoint(game);
  if(checkpoint?.canPass)return [{checkpoint}];
- if(w.journey&&!w.blocked)return [];
+ if(w.journey&&!w.blocked){
+  // Do not cancel or rebuild a paid trip. A newly eligible local gift can
+  // interrupt a story leg, but never a manual route or a pending rematch.
+  if(!w.journey.storyAuto||d.storyTravel?.enabled===false||localRetry(game)!==undefined)return [];
+  return localIds(game).filter(id=>transitRewards.has(id)&&game.canChallenge(id)).map(id=>({id}));
+ }
  if(!johto&&!d.kantoStory?.mapAt&&K.modern(game))return [];
  const ids=localIds(game),retry=localRetry(game,ids);
  if(retry!==undefined)return d.storyRetries[retry]===0?[{id:retry}]:[];
@@ -121,4 +152,4 @@ function tick(game,now){
  }
  return false;
 }
-module.exports={tick,autoPage,workPending,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};
+module.exports={tick,autoPage,workPending,rewardDestination,restoreRetries,rememberLoss,clearRetry,wildEnded,localRetry};

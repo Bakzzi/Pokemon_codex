@@ -120,6 +120,7 @@
     mapTick(now){
       const g=this.game,d=g.data,w=d.johtoUnlocked?d.johtoWorld:d.kantoWorld;
       if(g.handoffTravel?.(now)){this.dirty=true;return true;}
+      if(g.storyWorkPending?.()&&g.storySafe(now))return false;
       if(g.platform==='mobile'&&g.storyTravelTick?.(now)){this.dirty=true;return true;}
       if(g.platform!=='mobile'||!w?.journey&&!d.pendingActions?.some(a=>['travel','world-pass'].includes(a.kind))||d.battle||d.pendingBattle||d.suspendedWild||d.pendingChallenge||g.presentation?.())return false;
       const walk=w?.walk,end=walk&&walk.at+walk.duration;
@@ -174,6 +175,9 @@
         // the previous wild result to finish. Never spend an extra action here.
         if(g.storyRetryReady?.())break;
         this.skipWaits(now);
+        // The result hold may have hidden an NPC at the start of this cycle.
+        // Recheck before spending a stored action or advancing the itinerary.
+        if(g.automaticStoryTick?.(now)){this.dirty=true;break;}
         const world=g.data.johtoUnlocked?g.data.johtoWorld:g.data.kantoWorld;
         if(!g.data.battle&&(g.data.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))||world?.journey&&!g.data.pendingChallenge)&&g.controlTick(now)){this.dirty=true;moves++;continue;}
         const result=this.activityTick(now,usage,exchange);

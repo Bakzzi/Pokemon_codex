@@ -204,8 +204,9 @@ class Adventure extends Engine{
       this.animate('result',{text:'포켓몬피리를 받았어요. 연분홍시티로 가는 길목의 잠만보를 깨워 보세요.'},now);return true;
     }
     if(s.next==='lapras-gift'){
-      if(story.laprasResolved)return false;story.laprasResolved=true;
-      const uid=this.addPokemon(131,15,'gift',now);story.laprasUid=uid;
+      if(story.laprasResolved)return false;
+      const uid=this.addPokemon(131,15,'gift',now);if(!uid)return false;
+      story.laprasResolved=true;story.laprasUid=uid;
       this.log('실프주식회사 직원에게 라프라스 Lv.15를 받았다!','gift',131,now);
       this.animate('result',{text:'라프라스 Lv.15가 동료가 됐다!'},now);return true;
     }

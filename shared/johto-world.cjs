@@ -45,11 +45,14 @@ function init(game,now=Date.now()){
 }
 function unlocked(game,p){return !!p&&(!p.requires||J.done(game,p.requires))&&(p.id!=='j-k-diglett'||J.done(game,'j-k-snorlax'));}
 function regionEntry(game,p){return p.id==='j-silver'?p.id:p.zone==='kanto'?(J.done(game,'j-ship')?'j-k-vermilion':'j-k-indigo'):'j-newbark';}
+// The mountain has no road cells connecting it to the rest of the map.
+// Use the same regional transfer rule on the way back as on the way in.
+function transfer(old,p){return old.zone!==p.zone||p.id==='j-silver'||old.id==='j-silver';}
 function canReach(game,p){
  const s=init(game),old=byId.get(s.location);
  if(s.location===p.id)return true;
  if(!unlocked(game,p))return false;
- const map=maps[p.zone],entry=old.zone!==p.zone||p.id==='j-silver'?map.points[regionEntry(game,p)]:s.position||old.point;
+ const map=maps[p.zone],entry=transfer(old,p)?map.points[regionEntry(game,p)]:s.position||old.point;
  const result=journey.plan(map,entry,p.point,id=>unlocked(game,byId.get(id)));
  return !!result&&!result.blocked;
 }
@@ -57,7 +60,7 @@ function status(game,id,point){if(!J.active(game)||!byId.has(id))return {state:'
 function travel(game,id,now,point){
  if(status(game,id,point)?.state==='invalid'||game.data.battle||game.data.suspendedWild)return false;
  const s=init(game),p=byId.get(id),map=maps[p.zone],to=point||p.point,old=byId.get(s.location);
- if(old.zone!==p.zone||id==='j-silver'){
+ if(transfer(old,p)){
   if(!unlocked(game,p)){s.journey=null;s.blocked={location:id,checkpoint:id,position:{...to},at:now};game.holdUntil(now+180);return true;}
   const entryId=regionEntry(game,p),entry=id==='j-silver'?to:maps[p.zone].points[entryId];
   if(game.platform==='mobile'){

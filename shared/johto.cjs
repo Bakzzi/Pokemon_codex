@@ -102,9 +102,9 @@ function init(game,pending=game.data.pendingChallenge){
 }
 function done(game,id){return !!game.data.johto?.cleared[id];}
 function nativeDex(game){return data.pokemon.filter(p=>p.generation===2&&!!game.data.caught[p.id]).length;}
-function available(game,n){
+function available(game,n,location=game.data.johtoWorld?.location){
  if(!active(game)||!n||!n.requires.every(id=>done(game,id)))return false;
- if(n.id==='j-fishing-rod'&&game.data.johtoWorld?.location!=='j-route32')return false;
+ if(n.id==='j-fishing-rod'&&location!=='j-route32')return false;
  if(n.type==='league')return false; // The five stages are entered through the league only.
  if(n.type==='rival')return game.data.johto.rivals[n.id]?.state==='retry';
  if(n.needsBeasts&&![243,244,245].every(id=>game.data.caught[id]))return false;

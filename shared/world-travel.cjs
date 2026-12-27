@@ -16,21 +16,23 @@ function progress(state,random=Math.random){
  if(completed===required)(state.clearedRoads||={})[state.location]=true;
  return state.roadProgress={location:state.location,completed,required};
 }
-function plan(map,from,to,open,cross=()=>true){
+function plan(map,from,to,open,cross=()=>true,allowDetour=false){
  const transit=p=>map.transits?.find(t=>same(t,p));
  const cellOpen=p=>open(p.place,p)&&(!transit(p)||open(transit(p).location,p));
  const safe={...map,roads:map.roads.filter(p=>same(p,from)||cellOpen(p))};
  const direct=walking.route(map,from,to);
  // Approach a physical roadblock from this side instead of silently walking
  // around the whole region to reach its other side.
- let path=direct?.some((p,i)=>i>0&&!cross(direct[i-1],p))?null:walking.route(safe,from,to,cross);if(path)return {path,blocked:null};
+ // An automatic return for a missed reward can use an already-open alternate
+ // road. The blocked edge itself remains impassable in both directions.
+ let path=!allowDetour&&direct?.some((p,i)=>i>0&&!cross(direct[i-1],p))?null:walking.route(safe,from,to,cross);if(path)return {path,blocked:null};
  path=direct;if(!path)return null;
  const index=path.findIndex((p,i)=>i>0&&(!cellOpen(map.roads.find(c=>same(c,p)))||!cross(path[i-1],p)));
  if(index<0)return null;
  const gate=map.roads.find(c=>same(c,path[index])),entry=transit(gate);return {path:path.slice(0,index),blocked:entry&&!open(entry.location,gate)?entry.location:gate.place,gate:{x:gate.x,y:gate.y},edgeFrom:path[index-1]};
 }
-function move(game,state,map,id,to,open,name,now,cross){
- const result=plan(map,state.position||map.points[state.location],to,open,cross);if(!result)return false;
+function move(game,state,map,id,to,open,name,now,cross,allowDetour=false){
+ const result=plan(map,state.position||map.points[state.location],to,open,cross,allowDetour);if(!result)return false;
  friendship.finishTravel(game,state,now);
  // A town and its interior can share one map pixel while having different gates.
  if(!result.blocked&&!open(id,to)){result.blocked=id;result.gate={...to};}

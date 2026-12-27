@@ -30,7 +30,8 @@ final class BackgroundAdventure {
     private boolean available(JSONObject save){
         JSONObject mobile=save.optJSONObject("mobile"),game=save.optJSONObject("game");
         if(game==null||!StepService.usingPhone(context))return false;
-        JSONObject map=game.optJSONObject(game.optLong("johtoUnlocked",0)>0?"johtoWorld":"kantoWorld"),distance=game.optJSONObject("mapTravel");
+        boolean johto=game.optBoolean("johtoUnlocked")||game.optLong("johtoUnlocked",0)>0;
+        JSONObject map=game.optJSONObject(johto?"johtoWorld":"kantoWorld"),distance=game.optJSONObject("mapTravel");
         // Wake the shared engine for a pre-update balance even without new input.
         if(distance!=null&&distance.optLong("bank",0)/Math.max(1,distance.optInt("cellCost",2000))>20)return true;
         // Touch notifications can arrive many times between the one-second service pulses.

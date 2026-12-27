@@ -77,7 +77,7 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   if(!this.canChallenge(id)||this.data.battle||this.data.pendingBattle||now<this.data.switchUntil)return false;
   const s=J.init(this),gate=J.rivalNodes.find(n=>n.target===id&&!s.rivals[n.id]?.state);
   const n=gate||J.nodes.get(id);this.data.pendingChallenge=null;this.data.captureAnimation=null;this.data.manualSelection=false;
-  if(n.starter){this.completeJohtoNode(n,now);this.animate('result',{text:species.get(n.gift).name+'가 동료가 됐어요.'},now);return true;}
+  if(n.starter){if(!this.completeJohtoNode(n,now))return false;this.animate('result',{text:species.get(n.gift).name+'가 동료가 됐어요.'},now);return true;}
   if(['dialogue','gift','egg','odd-egg'].includes(n.type)){
    for(const seen of n.encounterSeen||[])this.data.seen[seen] ||= now;
    this.dialogue('johto-event',n.title,n.sprite||'j-sage',storyText.eventPages(n)||['주변을 차분히 살펴보았다.'],'johto-reward:'+n.id,now);return true;
@@ -110,15 +110,26 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   if(scene.index+1<scene.pages.length){scene.index++;return true;}
   this.data.mobileStory.scene=null;
   if(scene.next==='johto-wild'){this.data.animation=null;this.holdUntil(now+650);return true;}
-  if(scene.next.startsWith('johto-reward:')){const n=J.nodes.get(scene.next.slice(13));if(!n)return false;this.completeJohtoNode(n,now);this.animate('result',{text:storyText.outcome(this,n)},now);return true;}
+  if(scene.next.startsWith('johto-reward:')){
+   const n=J.nodes.get(scene.next.slice(13));
+   if(!n||!this.completeJohtoNode(n,now))return false;
+   this.animate('result',{text:storyText.outcome(this,n)},now);return true;
+  }
   if(scene.next==='johto-win')return this.finishJohtoWin(now);
   if(scene.next==='johto-loss')return this.finishJohtoLoss(now);
   return false;
  }
  completeJohtoNode(n,now){
-  const s=J.init(this),first=!s.cleared[n.id];s.cleared[n.id] ||= now;
+  const s=J.init(this),first=!s.cleared[n.id];
+  if(['egg','odd-egg'].includes(n.type)&&this.data.egg)return false;
+  if(n.gift&&first){
+   const uid=this.addPokemon(n.gift,n.level||5,'gift',now);
+   if(!uid)return false;
+   if(n.shiny)this.data.owned[uid].shiny=true;
+   this.log(species.get(n.gift).name+' Lv.'+(n.level||5)+'가 동료가 됐다!','gift',n.gift,now);
+  }
+  s.cleared[n.id] ||= now;
   if(n.starter){s.starterChoice ||= n.gift;s.cleared['j-partner'] ||= now;}
-  if(n.gift&&first){const uid=this.addPokemon(n.gift,n.level||5,'gift',now);this.log(species.get(n.gift).name+' Lv.'+(n.level||5)+'가 동료가 됐다!','gift',n.gift,now);if(uid&&n.shiny)this.data.owned[uid].shiny=true;}
   if(['egg','odd-egg'].includes(n.type)&&!this.data.egg){
    const id=n.egg||oddEgg[Math.floor(this.random()*oddEgg.length)];this.data.egg={id,progress:0,required:species.get(id).hatchCycles*nursery.breedingBalance.tokensPerHatchCycle,parents:[],source:n.id,obtainedAt:now};
    this.log('새로운 알을 맡았다. 함께 모험하며 부화를 기다리자.','egg',null,now);
@@ -132,6 +143,7 @@ function withJohto(Base){return class JohtoAdventure extends Base{
   if(first)for(const [id,count]of Object.entries(n.inventory||{})){this.data.inventory[id]=(this.data.inventory[id]||0)+count;this.log((data.items.find(x=>x.id===Number(id))?.name||'도구')+' 발견','item',null,now);}
   this.awardCompletionItem(now);
   if(first)this.log(n.title+'의 일을 마쳤다.','story',null,now);
+  return true;
  }
  awardCompletionItem(now){
   if(!J.active(this)||!J.done(this,'j-red')||!consumables.grantEvolutionItem(this.data,229))return false;

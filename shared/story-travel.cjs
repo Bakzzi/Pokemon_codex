@@ -39,6 +39,7 @@ function johtoGoal(g){
  return id==='j-league-lance'?'j-k-indigo':id?JW.locationFor(id):null;
 }
 function goal(g){return g.data.johtoUnlocked?johtoGoal(g):kantoGoal(g);}
+function destination(g){return actions.rewardDestination(g)||goal(g);}
 function state(g){return g.data.johtoUnlocked?g.data.johtoWorld:g.data.kantoWorld;}
 function enabled(g){return g.data.storyTravel?.enabled!==false;}
 function progressKey(g,target){
@@ -175,7 +176,10 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  storyTravelTick(now){
   const d=this.data,w=state(this);
   if(!enabled(this)||!w||!this.storySafe(now)||d.suspendedWild||d.trainerSequence||d.mobileStory.safari.trip||this.hasTravelConflict(now)||w.journey||w.walk&&now<w.walk.at+w.walk.duration)return false;
-  const target=goal(this);
+  // A fast-forwarded result can make the current NPC ready between ticks.
+  // Do not let the travel planner win that race.
+  if(actions.workPending(this))return false;
+  const target=destination(this);
   // Stay for a local rematch even if the normal itinerary points elsewhere.
   // Preserve the existing recovery trip for an old save stranded aboard.
   if(!(w.location==='ss-anne'&&target==='vermilion')&&actions.localRetry(this)!==undefined)return false;
@@ -186,7 +190,8 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   const key=progressKey(this,target);if(key===this.autoTravelAttempt)return false;
   this.autoTravelAttempt=key;
   const steps=require('./step-travel.cjs'),before=steps.hasIntent(this);
-  if(!this.travelTo(target,now))return false;
+  const started=d.johtoUnlocked?this.travelTo(target,now):KW.travel(this,target,now,undefined,true);
+  if(!started)return false;
   if(w.journey)w.journey.storyAuto=true;
   if(this.platform==='mobile')steps.beginIntent(this,before);
   return true;
@@ -205,7 +210,7 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  }
  panelState(now=Date.now()){
   const s=super.panelState(now),key=this.data.johtoUnlocked?'johtoWorld':'kantoWorld',w=s[key];
-  if(w)w.storyTravel={enabled:enabled(this),complete:!goal(this),available:!!this.data.johtoUnlocked||!!this.data.kantoStory?.mapAt};
+  if(w)w.storyTravel={enabled:enabled(this),complete:!destination(this),available:!!this.data.johtoUnlocked||!!this.data.kantoStory?.mapAt};
   return s;
  }
 };}

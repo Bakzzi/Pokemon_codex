@@ -143,18 +143,18 @@ function routeOptions(game,state,id,to){
  const open=(place,point)=>(unlocked(game,byId.get(place),point)||retreat.has(place)||place==='pewter'&&passesForest&&story.gate(game,place)==='forest'||place==='saffron'&&id!=='saffron'&&game.data.badges.includes('misty'))&&(!['route-23','victory-road','indigo'].includes(place)||!!state.leaguePass);
  return {routeMap,open,cross:(a,b)=>!crossingGate(game,a,b)};
 }
-function travel(game,id,now,point){
+function travel(game,id,now,point,allowDetour=false){
  if(!byId.has(id)||!active(game)||!validPosition(id,point)||game.data.battle||game.data.suspendedWild||story.modern(game)&&!game.data.kantoStory.mapAt&&!game.guiding)return false;
  const state=init(game,now),to=point||map.points[id],{routeMap,open,cross}=routeOptions(game,state,id,to);
- return journey.move(game,state,routeMap,id,to,open,byId.get(id).name,now,cross);
+ return journey.move(game,state,routeMap,id,to,open,byId.get(id).name,now,cross,allowDetour);
 }
-function canReach(game,p){
+function canReach(game,p,allowDetour=false){
  const state=init(game);
  if(state.location===p.id)return true;
  if(story.modern(game)&&!game.data.kantoStory.mapAt||!unlocked(game,p))return false;
  const to=map.points[p.id],{routeMap,open,cross}=routeOptions(game,state,p.id,to);
  if(!open(p.id,to))return false;
- const result=journey.plan(routeMap,position(game),to,open,cross);
+ const result=journey.plan(routeMap,position(game),to,open,cross,allowDetour);
  return !!result&&!result.blocked;
 }
 function advance(game,now){
@@ -162,7 +162,7 @@ function advance(game,now){
  const newlyOpen=old?.blocked&&unlocked(game,byId.get(block.checkpoint),block.gatePosition)&&!crossingGate(game,block.edgeFrom,block.gatePosition)&&(!['route-23','victory-road','indigo'].includes(block.checkpoint)||s.leaguePass);
  if(old?.revalidate||s.blocked?.revalidate||newlyOpen){
   if(!journey.ready(game,now))return false;
-  if(!travel(game,old?.destination||block.location,now,old?.position||block.position))return false;
+  if(!travel(game,old?.destination||block.location,now,old?.position||block.position,!!(old||block).storyAuto))return false;
   if(s.journey?.mode==='steps'&&old){s.journey.bankCells=Math.min(old.bankCells||0,s.journey.segments.filter(p=>!p.arrival).length);s.journey.bankLeg=!!old.bankLeg;if(old.departFrom===s.location)s.journey.departFrom=old.departFrom;}
   return true;
  }

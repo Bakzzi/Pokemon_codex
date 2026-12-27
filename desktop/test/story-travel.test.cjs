@@ -64,11 +64,13 @@ test('Johto destinations cover the existing main story through the return region
 });
 module.exports={fixture,drive,clock,pages,win,place};
 for(const [name,Type]of [['PC',PC],['Android',Android]])test(name+' Johto main itinerary reaches the final mountain while every local event still needs an explicit action',()=>{
- const g=fixture(Type);g.data.johtoUnlocked=now;g.prepareJohtoJourney(now);JW.init(g);
+ const g=fixture(Type);g.data.champion=true;g.data.johtoUnlocked=true;g.prepareJohtoJourney(now);JW.init(g);
  function pending(id){const n=J.nodes.get(id);for(const pre of n.requires)if(!J.done(g,pre))return pending(pre);return n.id==='j-league-lance'?'j-league':id;}
  for(let i=0;i<150&&!J.done(g,'j-red');i++){
   drive(g);if(g.presentation()||g.data.battle){win(g);continue;}
   const checkpoint=JW.checkpoint(g);if(checkpoint?.canPass){g.requestAction('world-pass',checkpoint.location,clock(g));continue;}
+  const local=[...J.nodes.values()].find(n=>!n.starter&&!J.done(g,n.id)&&g.canChallenge(n.id));
+  if(local){assert.ok(g.challenge(local.id,clock(g)));win(g);continue;}
   const stage=auto.johtoOrder.find(id=>!J.done(g,id)),id=pending(stage);
   assert.ok(g.challenge(id,clock(g)),JSON.stringify({stage,id,location:g.data.johtoWorld.location,goal:auto.goal(g),blocked:g.data.johtoWorld.blocked}));win(g);
  }
@@ -88,13 +90,12 @@ test('already-reached unchecked entrances recover their manual checkpoint instea
 });
 for(const [name,Type]of [['PC',PC],['Android',Android]])test(name+' main Kanto journey reaches the League using automatic destinations and only explicit local story actions',()=>{
  const g=fixture(Type),visits=[];for(let id=1;id<=10;id++)g.addPokemon(id,20,'fixture',now);
- const optional=new Set(['k-bulbasaur','k-charmander','k-squirtle','k-fossil-restore','k-device','k-lapras']);
  for(let i=0;i<350&&!g.data.champion;i++){
   drive(g);const w=g.data.kantoWorld;visits.push(w.location);
   if(g.presentation()||g.data.battle){win(g);continue;}
   if(W.checkpoint(g)?.canPass){assert.ok(g.requestAction('world-pass',W.checkpoint(g).location,clock(g)));continue;}
   if(g.data.mobileStory.safari.trip){g.walkingStep(1500,clock(g));continue;}
-  const nodes=[...K.nodes.values()].filter(n=>!n.automatic&&!optional.has(n.id)&&!n.gift&&!['Lapras','Device'].includes(n.offer)&&g.canChallenge(n.id));
+  const nodes=[...K.nodes.values()].filter(n=>!n.automatic&&g.canChallenge(n.id));
   const specials=[0,1,2,3,5,4,6,7,8,'rocket-grunt','rocket-duo','rocket-giovanni','tower-grunt-1','tower-grunt-2','tower-grunt-3','silph-grunt','silph-duo','silph-giovanni','road-snorlax','safari-start','mansion-investigate'];
   const id=nodes[0]?.id??specials.find(id=>g.canChallenge(id));
   assert.notEqual(id,undefined,JSON.stringify({place:w.location,goal:auto.goal(g),blocked:w.blocked,visited:visits.slice(-6)}));
@@ -133,16 +134,41 @@ function simulateStory(g,finished){
 }
 for(const [name,Type]of [['PC',PC],['Android',Android]]){
  test(name+' goes from the first Kanto gym to the League without taps except the fossil decision',()=>{
-  const g=fixture(Type);for(let id=1;id<=10;id++)g.addPokemon(id,20,'fixture',now);
+  const g=fixture(Type);for(let id=10;id<=19;id++)g.data.caught[id]=now;
+  g.data.owned[25].happiness=160;
   const {choices,places}=simulateStory(g,()=>g.data.champion&&!g.presentation());
   assert.equal(choices,1);assert.equal(g.data.kantoStory.fossil,138);assert.ok(g.data.kantoWorld.leaguePass);
   assert.ok(K.done(g,'k-bill')&&g.data.kantoStory.drinkAt&&g.data.mobileStory.laprasResolved);
+  for(const id of [1,4,7,131,138]){
+   assert.ok(g.data.seasonCaught[id],String(id));
+   assert.equal(g.data.owned[id].origin,id===138?'fossil':'gift');
+  }
+  assert.ok(!g.data.seasonCaught[140]);
   assert.ok(places.has('mansion')&&places.has('safari'));assert.equal(g.automaticStoryTick(clock(g)+4000),false);
+  // A previously skipped restoration across a closed road must still be
+  // recoverable via open roads, without resolving the other roadblock.
+  const saved=structuredClone(g.data);
+  delete saved.kantoStory.cleared['k-fossil-restore'];
+  delete saved.kantoStory.dialogueConfirmations['k-fossil-restore'];
+  delete saved.owned[138];delete saved.seasonCaught[138];saved.kantoStory.items[138]=1;
+  const loaded=new Type(saved,clock(g));place(loaded,'vermilion');
+  assert.equal(W.canReach(loaded,W.byId.get('cinnabar')),false);
+  simulateStory(loaded,()=>K.done(loaded,'k-fossil-restore')&&!loaded.presentation());
+  assert.equal(loaded.data.owned[138].origin,'fossil');
+  assert.ok(!loaded.data.kantoStory.roads['route-12']);
  });
  test(name+' automatically clears the Johto league and later mountain without selecting a starter',()=>{
-  const g=fixture(Type);g.data.johtoUnlocked=now;g.prepareJohtoJourney(now);JW.init(g);
+  const g=fixture(Type);g.data.champion=true;g.data.johtoUnlocked=true;g.prepareJohtoJourney(now);JW.init(g);
   const {choices}=simulateStory(g,()=>J.done(g,'j-red')&&!g.presentation());
   assert.equal(choices,0);assert.ok(g.data.johto.champion);assert.ok(!g.data.johto.starterChoice);
+  for(const id of [133,147,213,236])assert.equal(g.data.owned[id].origin,'gift');
+  for(const id of ['j-togepi','j-fishing-rod','j-park','j-kiyo','j-silver-wing'])assert.ok(J.done(g,id),id);
+  const saved=structuredClone(g.data);
+  delete saved.johto.cleared['j-kiyo'];delete saved.owned[236];delete saved.seasonCaught[236];
+  const loaded=new Type(saved,clock(g));
+  assert.equal(loaded.data.johtoWorld.location,'j-silver');
+  simulateStory(loaded,()=>J.done(loaded,'j-kiyo')&&!loaded.presentation());
+  assert.equal(loaded.data.owned[236].origin,'gift');assert.ok(J.done(loaded,'j-red'));
  });
  test(name+' saves automatic dialogue timing and requires a wild battle even if a member levels up',()=>{
   let g=fixture(Type);place(g,'pewter');for(const id of K.cases.filter(c=>['forest-path','trainers-gym-0'].includes(c.id)).flatMap(c=>c.entries))g.data.kantoStory.cleared[id]=now;
@@ -159,3 +185,71 @@ function winIntro(g,at){
  for(let i=0;i<12&&g.presentation();i++,at+=4000)assert.ok(g.automaticStoryTick(at)||g.sceneTick(at));
  assert.equal(g.presentation(),null);
 }
+for(const [name,Type]of [['PC',PC],['Android',Android]]){
+ test(name+' recovers missed event partners through normal travel, even after a prior season and a reload',()=>{
+  let g=fixture(Type);const d=g.data;
+  for(const id of [1,4,7,131,138,140,10,13,16,19,21,23])d.caught[id]=now-35*86400000;
+  d.owned[25].happiness=180;
+  // Save from the previous itinerary: only the first gift was actually claimed.
+  d.storyTravel.enabled=false;
+  place(g,'cerulean');d.badges=['brock','misty'];
+  assert.ok(g.challenge('k-bulbasaur',clock(g)));pages(g);
+  for(const id of [10,13,16,19,21,23])g.addPokemon(id,25,'fixture',now);
+  d.slots=[10,13,16,19,21,23];d.activeId=10;d.slotLocks=Array(6).fill(true);
+  d.badges.push('surge');
+  for(const id of ['k-bill','k-robber','k-captain','k-bridge-rocket','k-fishing-rod',...K.cases.find(c=>c.id==='moon-path').entries])d.kantoStory.cleared[id]=now;
+  place(g,'route-5');const slots=[...d.slots];
+  const saved=JSON.parse(JSON.stringify(d));
+  g=new Type(saved,now,{random:()=>.6});
+  assert.equal(g.storyTravelTick(clock(g)),false);
+  assert.ok(g.requestAction('story-travel',true,clock(g)));
+  const {places}=simulateStory(g,()=>[1,4,7].every(id=>g.data.starterGifts[id])&&!g.presentation());
+  assert.ok(places.has('route-24')&&places.has('vermilion'));
+  g=new Type(JSON.parse(JSON.stringify(g.data)),clock(g));
+  assert.deepEqual(g.data.slots,slots);
+  for(const id of [1,4,7]){
+   assert.equal(Object.values(g.data.owned).filter(p=>p.id===id&&p.origin==='gift').length,1);
+   assert.ok(g.data.seasonCaught[id]);
+  }
+  for(const id of ['k-bulbasaur','k-charmander','k-squirtle'])assert.ok(K.done(g,id));
+ });
+ test(name+' delayed friendship and egg capacity reopen once without selecting a starter or repeating an egg',()=>{
+  const g=fixture(Type),d=g.data,actions=require('../../shared/story-actions.cjs');
+  place(g,'cerulean');d.badges=['brock','misty'];d.owned[25].happiness=146;
+  assert.equal(actions.rewardDestination(g),null);
+  d.owned[25].happiness=147;assert.equal(actions.rewardDestination(g),'cerulean');
+  assert.ok(g.automaticStoryTick(clock(g)));pages(g);
+  assert.equal(actions.rewardDestination(g),null);
+  d.champion=true;d.johtoUnlocked=true;g.prepareJohtoJourney(now);JW.init(g);
+  for(const id of ['j-sprout-sage-1','j-sprout-sage-2','j-sprout','j-falkner','j-ilex','j-fishing-rod'])d.johto.cleared[id]=now;
+  place(g,'j-goldenrod');d.egg={id:19};
+  assert.equal(actions.rewardDestination(g),null);
+  d.egg=null;assert.equal(actions.rewardDestination(g),'j-violet');
+  place(g,'j-violet');assert.ok(g.automaticStoryTick(clock(g)));pages(g);
+  assert.equal(d.egg.source,'j-togepi');assert.equal(actions.rewardDestination(g),null);
+  d.egg=null;assert.equal(actions.rewardDestination(g),'j-route34');
+  place(g,'j-route34');assert.ok(g.automaticStoryTick(clock(g)));pages(g);
+  assert.equal(d.egg.source,'j-odd-egg');d.egg=null;
+  assert.equal(actions.rewardDestination(g),null);assert.equal(g.storyWorkPending(),false);
+  assert.ok(!d.johto.starterChoice);
+ });
+}
+test('Android background rechecks local gifts when fast-forwarding a victory with a queued action',()=>{
+ const P=require('../../mobile/web/progression.js');
+ for(const [location,badges,id]of [['cerulean',['brock','misty'],1],['vermilion',['brock','misty','surge'],7]]){
+  for(const source of ['usage','wallet']){
+   let g=fixture(Android);place(g,location);const d=g.data;d.badges=badges;
+   d.owned[25].happiness=id===1?180:70;
+   if(id===7)d.kantoStory.cleared['k-fishing-rod']=now;
+   g.holdUntil(now+2800);g.recordTravelTouches(0);
+   if(source==='wallet')d.mapTravel.bonusActions=1;
+   const p=new P(g),totals={usageActive:true,usageMillis:source==='usage'?20000:1000,touches:0};
+   assert.equal(p.catchUp(totals,now+1000),0);
+   assert.ok(g.presentation()?.next?.startsWith('kanto-complete:'),source);
+   assert.equal(d.kantoWorld.journey,null);assert.equal(p.usageConsumed,0);
+   if(source==='wallet')assert.equal(d.mapTravel.bonusActions,1);
+   g=new Android(JSON.parse(JSON.stringify(d)),now+2000);
+   pages(g);assert.ok(g.data.starterGifts[id]);assert.equal(g.data.owned[id].origin,'gift');
+  }
+ }
+});

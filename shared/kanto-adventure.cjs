@@ -155,8 +155,8 @@ function withKanto(Base){return class KantoAdventure extends Base{
   // Conditions are rechecked at the persisted confirmation boundary.
   if(!K.prerequisite(this,n))return false;
   if(id==='k-fossil-choice')return false;
-  if(n.gift){if(this.data.starterGifts[n.gift])return false;this.addPokemon(n.gift,n.level,'gift',now);this.data.starterGifts[n.gift]=now;}
-  if(id==='k-fossil-restore'){if(!s.fossil||K.fossilBlocked(this,s.fossil))return false;this.addPokemon(s.fossil,30,'fossil',now);delete s.items[s.fossil];}
+  if(n.gift){if(this.data.starterGifts[n.gift]||!this.addPokemon(n.gift,n.level,'gift',now))return false;this.data.starterGifts[n.gift]=now;}
+  if(id==='k-fossil-restore'){if(!s.fossil||K.fossilBlocked(this,s.fossil)||!this.addPokemon(s.fossil,30,'fossil',now))return false;delete s.items[s.fossil];}
   if(n.item)s.items[n.item]=1;
   require('./adventure-records.cjs').remember(this,confirmedScene,now);
   (s.dialogueConfirmations ||= {})[id]={at:now,scene:confirmedScene.id};
