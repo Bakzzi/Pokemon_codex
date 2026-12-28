@@ -10,7 +10,7 @@
     return {text:f.text,phase:f.phase,ball:true,done:!f.locked,
       x:f.age<f.throwMs?-172*(1-t):f.phase==='shake'&&shakeAge<f.shakeMs?3*Math.sin(shakeAge/f.shakeMs*Math.PI*2):0,
       y:f.age<f.throwMs?-42*Math.sin(Math.PI*t):0,
-      angle:f.age<f.throwMs?540*t:f.phase==='shake'&&shakeAge<f.shakeMs?24*Math.sin(shakeAge/f.shakeMs*Math.PI*2):0,
+      angle:f.age<f.throwMs?360*t:f.phase==='shake'&&shakeAge<f.shakeMs?24*Math.sin(shakeAge/f.shakeMs*Math.PI*2):0,
       sparkle:caught&&f.age>=f.resultAt&&f.age<f.resultAt+900};
   }
   function create({document:doc=document,now=Date.now}){

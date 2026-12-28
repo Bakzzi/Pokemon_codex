@@ -109,6 +109,32 @@ test('poison knockout identifies its cause and reacts even when no damaging move
   assert.equal(g.data.pendingBattle.kind,'after-action');assert.equal(g.data.activeId,25);
 });
 
+test('battle, waiting and dex markers use the same pixel sprite as the story scene',()=>{
+  const {readFileSync}=require('node:fs'),{join}=require('node:path');
+  const read=name=>readFileSync(join(__dirname,'..',name),'utf8');
+  const page=read('index.html'),widget=read('widget.css');
+  const art=page.match(/id="story-hero-ball" src="([^"]+)"/)[1];
+  assert.ok(readFileSync(join(__dirname,'..',art)).length);
+  for(const id of ['ball-fx','capture-ball']){
+    assert.ok(page.includes('id="'+id+'" class="pokeball"'));
+  }
+  assert.ok(page.includes('class="pokeball waiting-ball"'));
+  for(const rule of [widget.match(/\.pokeball\s*\{([^}]+)\}/)[1],read('panels.css').match(/\.ball\s*\{([^}]+)\}/)[1]]){
+    assert.ok(rule.includes(art));
+    assert.match(rule,/image-rendering:\s*pixelated/);
+  }
+});
+
+test('recall and send-out finish a full turn before the lid opens',()=>{
+  const e={at:now,kind:'switch',reason:'faint'},s=pacing.switchTiming;
+  for(const end of [s.absorbAt,s.openAt]){
+    const last=pacing.switchFrame(e,now+end-1),open=pacing.switchFrame(e,now+end);
+    assert.ok(Math.abs(last.angle-360)<1);
+    assert.equal(open.angle,0);
+    assert.equal(open.glow,0);
+  }
+});
+
 test('switching recalls the original Pokemon completely before a second ball releases its replacement',()=>{
   const e={at:now,kind:'switch',from:25,to:7};
   const recall=pacing.switchFrame(e,now+350),absorb=pacing.switchFrame(e,now+950),held=pacing.switchFrame(e,now+1400);

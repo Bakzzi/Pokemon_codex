@@ -5,6 +5,11 @@ test('Safari scenery gives priority to dialogue and trainer or event battles',()
   const s={safari:{active:true}};assert.ok(ui.eligible(s));assert.ok(ui.eligible({...s,battle:{kind:'wild'}}));
   assert.equal(ui.eligible({...s,scene:{mode:'dialogue'}}),false);assert.equal(ui.eligible({...s,battle:{kind:'trainer'}}),false);assert.equal(ui.eligible({...s,battle:{kind:'wild',storyId:'fixture'}}),false);assert.equal(ui.eligible({safari:{active:false}}),false);
 });
+test('Safari ball finishes upright as the throw ends',()=>{
+  const e={at:1000,outcome:'caught',sequence:1},land=e.at+capture.captureTiming({caught:true}).throwMs;
+  assert.ok(Math.abs(ui.frame(e,land-1).angle-360)<=1);
+  assert.equal(ui.frame(e,land).angle,0);
+});
 test('successful Safari capture keeps its result secret until all three shakes finish',()=>{
   const e={at:1000,outcome:'caught',sequence:1,name:'니드런'},t=capture.captureTiming({caught:true});
   for(let shake=0;shake<3;shake++){

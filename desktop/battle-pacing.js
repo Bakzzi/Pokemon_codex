@@ -52,13 +52,13 @@
   function switchFrame(event,now){
     const s=switchTiming,age=Math.max(0,now-event.at),incoming=age>=s.sendAt;
     let phase='recall-throw',x=0,y=0,angle=0,ballVisible=true,ballOpacity=1,scale=1,opacity=event.reason==='faint'?.45:1,heroY=event.reason==='faint'?18:0,glow=0;
-    if(age<s.absorbAt){const t=clamp(age/s.absorbAt);x=-100*(1-t);y=20*(1-t)-24*Math.sin(Math.PI*t);angle=540*t;}
+    if(age<s.absorbAt){const t=clamp(age/s.absorbAt);x=-100*(1-t);y=20*(1-t)-24*Math.sin(Math.PI*t);angle=360*t;}
     else if(age<s.absorbEnd){phase='absorb';const t=clamp((age-s.absorbAt)/(s.absorbEnd-s.absorbAt));scale=1-t;opacity*=1-t;heroY=heroY*(1-t)-14*t;glow=Math.sin(Math.PI*t);}
     else{
       scale=0;opacity=0;phase='ball-hold';
-      if(age>=s.returnAt&&age<s.returnEnd){phase='return-ball';const t=clamp((age-s.returnAt)/(s.returnEnd-s.returnAt));x=-100*t;y=20*t-20*Math.sin(Math.PI*t);angle=-540*t;}
+      if(age>=s.returnAt&&age<s.returnEnd){phase='return-ball';const t=clamp((age-s.returnAt)/(s.returnEnd-s.returnAt));x=-100*t;y=20*t-20*Math.sin(Math.PI*t);angle=-360*t;}
       else if(age>=s.returnEnd&&age<s.sendAt){phase='pause';ballVisible=false;}
-      else if(age>=s.sendAt&&age<s.openAt){phase='send-throw';const t=clamp((age-s.sendAt)/(s.openAt-s.sendAt));x=-100*(1-t);y=20*(1-t)-26*Math.sin(Math.PI*t);angle=540*t;}
+      else if(age>=s.sendAt&&age<s.openAt){phase='send-throw';const t=clamp((age-s.sendAt)/(s.openAt-s.sendAt));x=-100*(1-t);y=20*(1-t)-26*Math.sin(Math.PI*t);angle=360*t;}
       else if(age>=s.openAt&&age<s.revealAt){phase='open';glow=clamp((age-s.openAt)/(s.revealAt-s.openAt));}
       else if(age>=s.revealAt){
         const t=clamp((age-s.revealAt)/(s.revealEnd-s.revealAt));phase=t<1?'release':'settle';

@@ -55,6 +55,11 @@ function playFaint(event){
     if(age<BattlePacing.duration(event))faintRaf=requestAnimationFrame(draw);else faintRaf=0;
   };draw();
 }
+function openBall(ball,amount){
+  const lift=Math.round(6*amount);
+  ball.classList.toggle('opening',lift>0);
+  ball.style.setProperty('--lift',lift+'px');
+}
 function playSwitch(event){
   switching=true;playingSwitch=event;
   const draw=()=>{
@@ -63,9 +68,10 @@ function playSwitch(event){
     if(f.done){clearFx();sprite('hero-image',current.hero);renderHeroHealth(current);renderSpeech(current);return;}
     sprite('hero-image',(f.incoming?event.toPokemon:event.fromPokemon)||{id:f.incoming?event.to:event.from,name:f.incoming?event.toName:event.fromName});
     hero.style.transform=`translateY(${f.heroY}px) scaleX(-1) scale(${f.scale})`;hero.style.opacity=String(f.opacity);
-    hero.style.filter=f.phase==='absorb'?'brightness(2.8) sepia(1) saturate(5) hue-rotate(290deg)':f.phase==='release'?`brightness(${1+2*f.glow})`:'';
+    hero.style.filter=f.phase==='absorb'?'brightness(2) sepia(1) saturate(2)':f.phase==='release'?`brightness(${1+2*f.glow})`:'';
     ball.style.display=f.ballVisible?'block':'none';ball.dataset.phase=f.phase;ball.style.opacity=String(f.ballOpacity);
-    ball.style.transform=`translate(${f.x}px,${f.y}px) rotate(${f.angle}deg)`;ball.classList.toggle('opening',f.phase==='open'||f.phase==='release');
+    ball.style.transform=`translate(${f.x}px,${f.y}px) rotate(${f.angle}deg)`;
+    openBall(ball,f.glow);
     flash.hidden=f.glow<=0;flash.dataset.mode=f.incoming?'release':'recall';flash.style.opacity=String(f.glow);flash.style.transform=`scale(${.5+f.glow})`;
     $('switch-beam').hidden=f.phase!=='absorb';$('switch-beam').style.opacity=String(f.glow);
     renderHeroHealth(current);renderSpeech(current);switchRaf=requestAnimationFrame(draw);
@@ -115,11 +121,12 @@ function renderFoe(s){
   const f=CaptureAnimation.captureFrame(capture,Date.now()),ball=$('capture-ball'),flash=$('capture-flash'),stars=$('capture-sparkles');
   fx.dataset.phase=f.phase;fx.dataset.shake=String(f.shake);
   const clamp=n=>Math.max(0,Math.min(1,n));
-  let x=0,y=0,angle=0,opacity=1,brightness=1;
+  let x=0,y=0,angle=0,opacity=1,opening=0;
   if(f.age<f.throwMs){
-    const t=f.age/f.throwMs;x=-196*(1-t);y=-42*t-64*Math.sin(Math.PI*t);angle=540*t;
+    const t=f.age/f.throwMs;x=-196*(1-t);y=-42*t-64*Math.sin(Math.PI*t);angle=360*t;
   }else if(f.age<f.throwMs+f.absorbMs){
     const t=(f.age-f.throwMs)/f.absorbMs;y=-42;
+    opening=Math.sin(Math.PI*t);
     img.style.transform=`translateY(${28*t}px) scale(${1-t})`;img.style.opacity=String(1-t);img.style.filter='brightness(3)';
   }else if(f.age<f.throwMs+f.absorbMs+f.landMs){
     const t=(f.age-f.throwMs-f.absorbMs)/f.landMs;
@@ -132,13 +139,13 @@ function renderFoe(s){
   foe.hidden=f.age>=f.throwMs+f.absorbMs&&(!resolving||capture.caught);
   $('foe-hud').hidden=f.age>=f.throwMs&&(!resolving||capture.caught||f.age<f.resultAt+420);
   if(resolving&&!capture.caught){
-    const t=clamp((f.age-f.resultAt)/420);opacity=1-clamp(t*2);brightness=4;
+    const t=clamp((f.age-f.resultAt)/420);opacity=1-clamp(t*2);opening=clamp(t*6);
     img.style.transform=`translateY(${30*(1-t)-14*Math.sin(t*Math.PI)}px) scale(${.12+.88*t})`;
     img.style.opacity=String(t);img.style.filter=`brightness(${3-2*t})`;
     fx.hidden=t===1;
   }
   ball.style.transform=`translate(${x}px,${y}px) rotate(${angle}deg)`;ball.style.opacity=String(opacity);
-  ball.style.filter=`brightness(${brightness})`;ball.classList.toggle('caught',resolving&&capture.caught);
+  openBall(ball,opening);ball.classList.toggle('caught',resolving&&capture.caught);
   flash.hidden=!(resolving&&!capture.caught&&f.age<f.resultAt+320);
   flash.style.transform=`scale(${1+2*clamp((f.age-f.resultAt)/320)})`;flash.style.opacity=String(1-clamp((f.age-f.resultAt)/320));
   stars.hidden=!(resolving&&capture.caught&&spark<1);stars.style.opacity=String(Math.sin(Math.PI*spark));

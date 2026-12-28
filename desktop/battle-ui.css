@@ -17,12 +17,24 @@
 @keyframes waiting-ball-turn{0%,50%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
 .scene{height:185px}
 .compact .scene{height:182px}
-#ball-fx{left:73px;top:45px;width:24px;height:24px;box-shadow:0 2px 5px #122217aa;transform-origin:50% 50%}
-#ball-fx:after{width:8px;height:8px;left:6px;top:6px}
-#ball-fx.opening{box-shadow:0 0 12px 6px #fff5b4}
-#switch-flash{position:absolute;left:49px;top:21px;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,#fffbd9 0 12%,#ffafcbab 24%,transparent 68%);z-index:7;pointer-events:none}
-#switch-flash[data-mode=release]{background:radial-gradient(circle,#fff 0 18%,#fff5bdcc 30%,transparent 68%)}
-#switch-beam{position:absolute;left:83px;top:56px;width:4px;height:29px;background:#ffadc2;box-shadow:0 0 10px 4px #ff4b8699;z-index:7;pointer-events:none}
+#ball-fx{position:absolute;display:none;z-index:8;left:73px;top:45px;width:24px;height:24px}
+#switch-flash,#switch-beam{position:absolute;z-index:7;pointer-events:none}
+#switch-flash{
+  --light:#ffbb85;left:49px;top:21px;width:72px;height:72px;
+  background:radial-gradient(circle,#ffd68f80 7%,transparent 48%)
+}
+#switch-flash[data-mode=release]{--light:#fff6c0;background:radial-gradient(circle,#fff5b7ad 8%,transparent 57%)}
+/* Small, stepped glints follow the light in and out of the ball. */
+#switch-flash::before,#switch-flash::after{
+  content:"";position:absolute;width:2px;height:2px;background:#fffce4;
+  box-shadow:0 -2px var(--light),0 2px var(--light),2px 0 var(--light),-2px 0 var(--light)
+}
+#switch-flash::before{left:19px;top:27px}
+#switch-flash::after{right:21px;bottom:24px}
+#switch-beam{
+  left:84px;top:56px;width:2px;height:2px;
+  box-shadow:-6px 16px #fff9bb,3px 20px #ffb37a,-3px 26px #ffdb9d,6px 31px #fff4ca
+}
 .sprite{bottom:58px}
 .sprite img.substitute{position:relative;top:33px}
 .ground{bottom:50px}
