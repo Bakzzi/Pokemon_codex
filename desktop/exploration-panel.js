@@ -5,7 +5,7 @@
     const root=document.createElement('details'),summary=document.createElement('summary'),heading=document.createElement('div'),title=document.createElement('h2'),label=document.createElement('span'),note=document.createElement('p'),art=document.createElement('div'),body=document.createElement('div');
     root.id=id;root.hidden=true;root.className='story-board challenge-card mobile-challenge-card exploration-card';
     heading.className='exploration-heading';title.textContent=titleText;label.className='exploration-label';heading.append(title,label);summary.append(heading,note);
-    art.className='exploration-landscape '+kind;art.setAttribute('aria-hidden','true');for(let i=0;i<5;i++)art.append(document.createElement('i'));body.className='exploration-body';root.append(summary,art,body);document.getElementById(anchor).after(root);
+    art.className='exploration-landscape '+kind;art.setAttribute('aria-hidden','true');body.className='exploration-body';root.append(summary,art,body);document.getElementById(anchor).after(root);
     return {root,note,label,body};
   }
   const safari=card('safari-details','사파리존','safari-landscape','snorlax-road');

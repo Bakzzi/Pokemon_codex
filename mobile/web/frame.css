@@ -59,7 +59,6 @@ html{background:#17231e}.battle-frame{background:#17231e}.battle-frame .scene{ba
 .battle-frame #party [data-slot].fainted{opacity:.55}
 .battle-frame #party .slot-lock{color:#8fa18d}
 .battle-frame #party .slot-lock[aria-pressed=true]{color:#dfca8b;background:#383e2e}
-.battle-frame .slot-lock-icon{transform:scale(.85)}
 .battle-frame #party small{line-height:12px}
 @media(min-height:480px){
   .battle-frame .scene .speech{top:-18px}

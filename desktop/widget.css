@@ -38,9 +38,10 @@ footer.credit{line-height:12px}
 #party [data-slot]{width:100%;height:42px;padding-top:6px}
 #party .slot-lock{position:absolute;inset:0 0 auto auto;display:grid;place-items:center;width:21px;height:18px;border:0;border-radius:4px;color:#aebfa4}
 #party .slot-lock[aria-pressed=true]{color:#f2d783;background:#3d422d}
-.slot-lock-icon{position:relative;display:block;width:9px;height:7px;margin-top:4px;border:1px solid currentColor;border-radius:2px;pointer-events:none}
-.slot-lock-icon::before{content:'';position:absolute;left:1px;bottom:5px;width:5px;height:5px;border:1px solid currentColor;border-bottom:0;border-radius:4px 4px 0 0}
-.slot-lock[aria-pressed=false] .slot-lock-icon::before{transform:translateX(3px) rotate(24deg);transform-origin:left bottom}
-.slot-lock[aria-pressed=true] .slot-lock-icon{background:currentColor}
+.slot-lock-icon{
+  display:block;width:14px;height:14px;pointer-events:none;
+  image-rendering:pixelated;background:url("assets/ui/slot-open.png") center no-repeat
+}
+.slot-lock[aria-pressed=true] .slot-lock-icon{background-image:url("assets/ui/slot-locked.png")}
 .brand{gap:4px;letter-spacing:.5px;white-space:nowrap;flex-shrink:0}
 .toolbar-right{flex-shrink:0}
