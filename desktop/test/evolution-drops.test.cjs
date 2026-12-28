@@ -19,13 +19,13 @@ test('spending a stone restores its priority without changing stock during selec
 });
 test('wild wins and captures award one eligible stone, preserve inventory, and retain the bias after reload',()=>{
   for(const captured of [false,true])for(const selector of [0,.25,.5,.75,.999999]){
-    const g=fixture({83:3,25:2}),draws=[.014999,selector,.99];g.random=()=>{assert.ok(draws.length);return draws.shift();};g.defeatOpponent(now,captured);
+    const g=fixture({83:3,25:2}),draws=[.001499,selector,.99];g.random=()=>{assert.ok(draws.length);return draws.shift();};g.defeatOpponent(now,captured);
     assert.equal(draws.length,0);assert.equal(g.data.inventory[25],2);assert.equal(g.data.battle,null);
     const gained=stones.filter(id=>(g.data.inventory[id]||0)-(id===83?3:0)===1);assert.equal(gained.length,1);assert.equal(Object.values(g.data.inventory).reduce((n,v)=>n+v,0),6);
     const loaded=new Game(JSON.parse(JSON.stringify(g.data)),now);assert.deepEqual(loaded.data.inventory,g.data.inventory);
     assert.equal(pickEvolutionItem(stones,loaded.data.inventory,()=>.5),pickEvolutionItem(stones,g.data.inventory,()=>.5));
   }
 });
-test('the 1.5 percent drop gate and the independent recovery-item roll remain unchanged',()=>{
-  const g=fixture({83:3}),draws=[.015,.99];g.random=()=>{assert.ok(draws.length);return draws.shift();};g.defeatOpponent(now);assert.deepEqual(g.data.inventory,{83:3});assert.equal(draws.length,0);
+test('the 0.15 percent stone gate is independent of the increased recovery-item roll',()=>{
+  const g=fixture({83:3}),draws=[.0015,.03869,0];g.random=()=>{assert.ok(draws.length);return draws.shift();};g.defeatOpponent(now);assert.deepEqual(g.data.inventory,{83:3,25:1});assert.equal(draws.length,0);
 });

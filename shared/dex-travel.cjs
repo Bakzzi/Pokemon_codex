@@ -1,5 +1,6 @@
 'use strict';
-const {wildDistribution,species,moves,learnedMoves,effective,statsAt,wildMinimum}=require('../desktop/pokemon.cjs');
+const {wildDistribution,species,moves,wildMinimum}=require('../desktop/pokemon.cjs');
+const battle=require('../desktop/battle.cjs');
 const {habitatHints}=require('../desktop/acquisition.cjs');
 const kanto=require('./kanto-world.cjs'),johto=require('./johto-world.cjs');
 const steps=require('./step-travel.cjs');
@@ -17,25 +18,42 @@ function nearest(g,id,hints,local,location=region(g).init(g).location){
  const site=places?.reduce((a,b)=>a.distance<=b.distance?a:b);
  return site?{id:site.id,name:site.name,distance:site.distance}:null;
 }
-// Estimate ordinary damage per turn from usable moves, including accuracy,
-// physical/special stats and type matchups. Never roll an actual battle.
-function pressure(user,foe){
- let best=0;
+// Use the combat engine's type chart, abilities and usable moves. A sleeping
+// target, counterable hit or second turn isn't available for free.
+function pressure(user,foe,incoming){
+ let best=0,category;
  for(const id of user.moves){
-  const m=moves.get(id);
-  if(!m||m.damageClass===1)continue;
-  const multiplier=effective(m.type,foe.types);
-  if(!multiplier)continue;
-  const physical=m.damageClass===2,ratio=user.stats[physical?2:4]/foe.stats[physical?3:5];
-  const power=m.power||0,stab=user.types.includes(m.type)?1.5:1;
-  const damage=power?((2*user.level/5+2)*power*ratio/50+2)*stab*multiplier:
-   [69,101].includes(id)?user.level:id===82?40:id===49?20:0;
-  best=Math.max(best,damage*(m.accuracy??100)/100);
+  const m=battle.dex.moves.get(moves.get(id).identifier);
+  if(m.category==='Status'||!user.pp[id])continue;
+  let damage=battle.previewDamage(user,foe,m);
+  if(m.id==='counter'||m.id==='mirrorcoat'){
+   const expected=m.id==='counter'?'Physical':'Special';
+   damage=damage&&incoming?.category===expected&&incoming.hit<1?incoming.hit*user.maxHp*2:0;
+  }
+  if(m.id==='bide')continue;
+  if(m.id==='present')damage*=.7;
+  if(damage>best){best=damage;category=m.category;}
  }
- return best/foe.stats[1];
+ return {hit:best/foe.maxHp,category};
 }
-function profile(id,level,known){
- return {level,types:species.get(id).types,stats:statsAt(id,level),moves:known||learnedMoves(id,level)};
+function estimate(hero,mon,level){
+ let gain=0,cost=0,advantage=0;
+ for(let abilitySlot=0;abilitySlot<mon.abilities.length;abilitySlot++){
+  const foe=battle.combatant(mon.id,level,null,{abilitySlot});
+  const incoming=pressure(foe,hero),attack=pressure(hero,foe,incoming).hit;
+  const turns=attack>0?Math.ceil(1/attack):Infinity;
+  const survive=incoming.hit>0?Math.ceil(1/incoming.hit):Infinity;
+  const first=hero.stats[6]>foe.stats[6];
+  const hits=Math.min(turns,12)-(first?1:0);
+  const risk=incoming.hit*hits;
+  // Very long fights are not safe just because the opponent starts with
+  // no direct damage (Transform, poison or exhausting the only usable PP).
+  const safety=turns<=12?1/(1+risk**4):0;
+  if(attack>0&&risk<1)advantage++;
+  gain+=Math.max(1,Math.floor(mon.baseExperience*level/7))*safety;
+  cost+=1+Math.min(12,turns,survive);
+ }
+ return {gain:gain/mon.abilities.length,cost:cost/mon.abilities.length,advantage:advantage/mon.abilities.length};
 }
 function trainingGround(g,uid){
  const member=g.data.owned[uid];
@@ -43,36 +61,36 @@ function trainingGround(g,uid){
  const map=region(g),index=habitatHints(g,map,g.wildOptions());
  let cache=rankings.get(index);
  if(!cache)rankings.set(index,cache=new Map());
- const key=[member.id,member.level,...member.moves].join('/');
+ const key=[member.id,member.level,member.ability,member.abilitySlot,member.happiness,...member.moves].join('/');
  if(cache.has(key))return cache.get(key);
- const hero=profile(member.id,member.level,member.moves),matchups=new Map();
+ const hero=g.memberCombatant(member),matchups=new Map();
  let best=null,high=-1;
  for(const place of map.places){
   const distance=(map.manualDistance||map.distance)(g,place);
   if(!Number.isFinite(distance))continue;
   const options=g.wildOptions(place);
   const pool=wildDistribution(g.maxGeneration(),hero.level,options).pokemon;
-  let min=100,max=0,yieldPerTurn=0,advantage=0;
+  let min=100,max=0,gain=0,cost=0,advantage=0;
   for(const {id,chance} of pool){
    if(chance<=0)continue;
    const mon=species.get(id),floor=wildMinimum(mon),cap=options.maximumLevel;
    const low=Math.max(floor,options.minimumEncounterLevel??Math.min(cap,hero.level-5));
    const upper=Math.max(low,options.minimumEncounterLevel===undefined?Math.min(cap,hero.level+5):cap);
    min=Math.min(min,low);max=Math.max(max,upper);
-   const level=Math.round((low+upper)/2),key=id+'/'+level;
-   if(!matchups.has(key)){
-    const foe=profile(id,level),attack=pressure(hero,foe),risk=pressure(foe,hero);
-    const turns=Math.max(1,Math.ceil(1/attack)),incoming=Math.max(0,turns-Number(hero.stats[6]>foe.stats[6]));
-    const safety=1/(1+(risk*incoming)**2);
-    const xp=Math.max(1,Math.floor(mon.baseExperience*level/7));
-    matchups.set(key,{yield:attack>0?xp*safety/turns:0,favorable:attack>risk&&attack>0});
+   // Sample the low, middle and high parts of the real encounter range.
+   for(const q of [1/6,.5,5/6]){
+    const raw=options.minimumEncounterLevel===undefined?hero.level-5+Math.floor(11*q):low+Math.floor((upper-low+1)*q);
+    const level=Math.max(low,Math.min(upper,raw)),key=id+'/'+level;
+    if(!matchups.has(key))matchups.set(key,estimate(hero,mon,level));
+    const match=matchups.get(key);
+    gain+=chance*match.gain;cost+=chance*match.cost;advantage+=chance*match.advantage/3;
    }
-   const match=matchups.get(key);
-   yieldPerTurn+=chance*match.yield;
-   if(match.favorable)advantage+=chance;
   }
-  const score=yieldPerTurn/(1+distance*.08);
-  if(score>0&&score>high){
+  // Prefer a sustainable level range over isolated easy targets in an
+  // otherwise lethal area. Distance breaks equal scores only.
+  const excess=Math.max(0,(min+max)/2-hero.level);
+  const score=cost&&min<=hero.level+5?gain/cost/(1+(excess/5)**2):0;
+  if(score>0&&(score>high||score===high&&distance<best.distance)){
    high=score;best={id:place.id,name:place.name,distance,min,max,favorable:advantage>=.65,here:map.init(g).location===place.id};
   }
  }
@@ -93,10 +111,14 @@ function start(g,value,now){
  const {kind,id,location}=value||{};
  if(!Number.isSafeInteger(id)||!['habitat','training'].includes(kind))return false;
  const site=kind==='habitat'?nearest(g,id):trainingGround(g,id);
- if(!site||site.here||location!==site.id)return false;
+ if(!site||location!==site.id)return false;
  const d=g.data,w=region(g).init(g),previous=d.storyTravel;
  const resume=previous.outing?.resume??previous.enabled!==false;
- if(!g.requestAction('travel',location,now))return false;
+ if(site.here){
+  if(value.stay!==true||w.journey||w.blocked||d.pendingActions.some(a=>a.kind==='travel')||
+    d.pendingChallenge||d.suspendedWild||d.trainerSequence||d.mobileStory.safari.trip||g.presentation()||
+    d.battle&&!g.isOrdinaryWild(d.battle))return false;
+ }else if(!g.requestAction('travel',location,now))return false;
  // An existing auto trip with the same endpoint now belongs to this explicit choice.
  if(w.journey?.destination===location)delete w.journey.storyAuto;
  d.storyTravel={enabled:false,outing:{kind,id,location,resume}};
@@ -114,4 +136,18 @@ function stop(g,now,enabled){
  }
  return true;
 }
-module.exports={nearest,trainingGround,attach,start,stop};
+// Only influence the next ordinary encounter at the chosen destination.
+// Never change slots, interfere with forced replacements or spend a turn.
+function lead(g){
+ const d=g.data,trip=d.storyTravel?.outing;
+ if(!trip||d.battle||d.suspendedWild||d.pendingChallenge)return;
+ const w=region(g).init(g);
+ if(w.location!==trip.location||w.journey||w.blocked)return;
+ const available=g.availablePartners();
+ if(trip.kind==='training')return available.includes(trip.id)?trip.id:null;
+ const options=g.wildOptions();
+ const eligible=uid=>wildDistribution(g.maxGeneration(),d.owned[uid].level,options).pokemon.some(p=>p.id===trip.id&&p.chance>0);
+ if(available.includes(d.activeId)&&eligible(d.activeId))return d.activeId;
+ return available.find(eligible)??null;
+}
+module.exports={nearest,trainingGround,attach,start,stop,lead};

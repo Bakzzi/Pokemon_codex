@@ -1,8 +1,8 @@
 'use strict';
 // PokeAPI item identities; restoration values follow the Gen III ruleset.
-// Fixed Kanto reference: five stones share the existing 1.5% drop chance.
+// Keep the two independent rolls at the same total expected drops per win.
 // Use FRLG purchase prices, not the modern prices in the PokeAPI snapshot.
-const economy=Object.freeze({stonePrice:2100,stonePoolSize:5,evolutionDropChance:.015});
+const economy=Object.freeze({stonePrice:2100,evolutionDropChance:.0015,recoveryDropChance:.0387});
 const items=[
   {id:25,identifier:'hyper-potion',name:'고급상처약',referencePrice:1200,description:'체력 200 회복'},
   {id:27,identifier:'full-heal',name:'만병통치제',referencePrice:600,description:'상태이상과 혼란 치료'},
@@ -13,7 +13,7 @@ const items=[
 const byId=new Map(items.map(item=>[item.id,item])),totalWeight=items.reduce((sum,item)=>sum+item.weight,0);
 const potionHp=200,etherPp=10;
 const reviveHp=max=>Math.max(1,Math.floor(max/2));
-const dropChance=economy.evolutionDropChance/economy.stonePoolSize*totalWeight;
+const dropChance=economy.recoveryDropChance;
 // Finite seasonal supplies. These are not part of the general stone pool.
 const limitedEvolutionItems=[
   {id:198,limit:2,sources:[79,61],evolutions:[186,199]},

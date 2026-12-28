@@ -28,7 +28,12 @@ function activity(g,now){
  }
  if(g.presentation())return g.presentation().awaitChoice?'선택 대기 중':'대화 중';
  if(d.pendingChallenge)return opponentLabel(d.pendingChallenge.index)+' 도전 대기 중';
- if(d.storyRetries){
+ if(d.storyTravel?.outing?.location===w.location&&!w.journey&&!w.blocked&&!d.pendingActions.some(a=>a.kind==='travel')){
+  const training=d.storyTravel.outing.kind==='training';
+  if(dex.lead(g)===null)return training?'훈련할 동료를 출전시켜 주세요':'출현 조건을 만족하는 동료가 필요해요';
+  return training?'동료 훈련 중':'포켓몬 탐색 중';
+ }
+ if(d.storyRetries&&!d.storyTravel?.outing){
   const ids=actions.localIds(g);
   const id=actions.localRetry(g,ids)??ids.find(id=>Object.hasOwn(d.storyRetries,id));
   if(id!==undefined){
@@ -102,6 +107,19 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   actions.restoreRetries(this.data);
   // Let an existing trip finish before choosing the following story destination.
   this.data.storyTravel ||= {enabled:options.storyAuto!==false};
+  this.finishTraining(now);
+ }
+ finishTraining(now){
+  const trip=this.data.storyTravel?.outing;
+  if(trip?.kind==='training'){
+   const member=this.data.owned[trip.id];
+   if(!member||member.level>=100)dex.stop(this,now);
+  }
+ }
+ gainXp(uid,gained,now){
+  const result=super.gainXp(uid,gained,now);
+  this.finishTraining(now);
+  return result;
  }
  resetSeason(now){super.resetSeason(now);this.data.storyTravel={enabled:true};delete this.data.storyLosses;this.autoTravelAttempt=null;}
  automaticStoryTick(now=Date.now()){
@@ -167,6 +185,9 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   return super.onWildEnd(b,now);
  }
  newWild(now){
+  const uid=dex.lead(this);
+  if(uid===null)return false;
+  if(uid!==undefined)this.data.activeId=uid;
   const result=super.newWild(now);
   if(result!==false||actions.localRetry(this)===undefined)return result;
   // A training outing uses only an accessible neighbouring habitat. Keep
@@ -258,7 +279,11 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
    return true;
   }
   const ok=super.requestAction(kind,value,now);
-  if(ok&&kind==='travel'){this.data.storyTravel={enabled:false};this.autoTravelAttempt=null;}
+  if(ok&&kind==='travel'){
+   const destination=typeof value==='string'?value:value?.location;
+   if(this.data.storyTravel?.outing?.location!==destination)this.data.storyTravel={enabled:false};
+   this.autoTravelAttempt=null;
+  }
   return ok;
  }
  trainingGround(uid){return dex.trainingGround(this,uid);}

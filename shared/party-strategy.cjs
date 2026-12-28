@@ -73,6 +73,86 @@ function assemble(rows,fixed,capacity,backup,depth){
   }
   return party;
 }
+// Keep the greedy coverage plan as a seed, then measure the whole party.
+// A trainer's coverage move matters even when it doesn't match their type.
+function teamPlanner(rows,opponents,fixed,tools){
+  const attacks=new Map();
+  for(const foe of opponents){
+    const types=new Set();
+    for(const m of tools.moves(foe)){
+      if(m.category==='Status'||m.damage||m.damageCallback||m.ohko)continue;
+      if(!attacks.has(m.type))attacks.set(m.type,{moves:new Set(),count:0});
+      const entry=attacks.get(m.type);
+      entry.moves.add(m);
+      if(!types.has(m.type))entry.count++;
+      types.add(m.type);
+    }
+  }
+  const threats=[...attacks.values()];
+  const profiles=new Map(rows.map(row=>{
+    const {member}=row;
+    const exposure=threats.map(t=>Math.max(...Array.from(t.moves,m=>tools.multiplier(member,m))));
+    const coverage=new Set(tools.moves(member).filter(m=>m.category!=='Status'&&m.basePower>0).map(m=>m.type));
+    return [row.uid,{row,exposure,coverage,canHit:row.scores.some(s=>s>=1)}];
+  }));
+  function quality(party,backup,depth){
+    let total=0;
+    for(let j=0;j<opponents.length;j++){
+      let first=0,second=0,covered=false;
+      for(const row of party){
+        const s=row.scores[j];
+        if(s>first){second=first;first=s;}else if(s>second)second=s;
+        if(profiles.get(row.uid).row.scores[j]>=100)covered=true;
+        total+=depth*s;
+      }
+      total+=first+backup*second+(covered?65:0);
+    }
+    const group=party.map(r=>profiles.get(r.uid));
+    let risk=0;
+    for(let i=0;i<threats.length;i++){
+      let weak=0,critical=0,resists=0;
+      for(const p of group){
+        const x=p.exposure[i];
+        if(x>1)weak++;
+        if(x>=4)critical++;
+        if(x<1)resists++;
+      }
+      // Escalate common weaknesses and especially pairs of 4x targets.
+      const weight=Math.min(1,threats[i].count/Math.sqrt(opponents.length));
+      risk+=weight*(1.5*Math.max(0,weak-1)**2+13*Math.max(0,critical-1)**2+
+        (weak&&!resists?2:0));
+    }
+    // A resistance alone is not a counter if none of its moves can hit.
+    risk+=group.filter(p=>!p.canHit).length*15;
+    for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
+      const a=group[i],b=group[j];
+      if(a.row.member.id===b.row.member.id)risk+=8;
+      if(a.coverage.size&&a.coverage.size===b.coverage.size&&[...a.coverage].every(t=>b.coverage.has(t)))risk+=1;
+    }
+    return total/opponents.length-risk;
+  }
+  return function improve(pool,capacity,backup,depth){
+    const seed=assemble(pool,fixed,capacity,backup,depth);
+    const party=seed.map(uid=>pool.find(row=>row.uid===uid));
+    let high=quality(party,backup,depth);
+    for(let pass=0;pass<capacity;pass++){
+      let change=null;
+      for(let i=fixed.length;i<party.length;i++){
+        const original=party[i];
+        for(const candidate of pool){
+          if(party.includes(candidate))continue;
+          party[i]=candidate;
+          const score=quality(party,backup,depth);
+          party[i]=original;
+          if(score>high+1e-6){high=score;change={i,candidate};}
+        }
+      }
+      if(!change)break;
+      party[change.i]=change.candidate;
+    }
+    return party.map(r=>r.uid);
+  };
+}
 function profile(foe,tools){
   const {moves}=tools;
   const list=moves(foe);
@@ -110,8 +190,11 @@ function rating(member,moves,enemy,{hit,incoming},tools){
 }
 function plan(rows,opponents,fixed,capacity,options,tools){
   if(!rows.length)return [];
-  const base=()=>assemble(rows,fixed,capacity,.25,.01);
-  if(!options||options.losses<20||capacity<=fixed.length||rows.length<=capacity)return base();
+  if(capacity<=fixed.length||rows.length<=capacity)return assemble(rows,fixed,capacity,.25,.01);
+  const optimize=tools?.multiplier&&opponents.length?teamPlanner(rows,opponents,fixed,tools):
+    (pool,n,b,d)=>assemble(pool,fixed,n,b,d);
+  const base=()=>optimize(rows,capacity,.25,.01);
+  if(!options||options.losses<20)return base();
   const profiles=opponents.map(p=>profile(p,tools));
   const history=options.losses>=30?options.study?.losses||[]:[];
   const last=history.at(-1),stages=options.stages||[opponents.length];
@@ -125,7 +208,7 @@ function plan(rows,opponents,fixed,capacity,options,tools){
       return Math.max(0,(s+tactic+form*6)*priority);
     })};
   });
-  const primary=assemble(adjusted,fixed,capacity,.42,.045);
+  const primary=optimize(adjusted,capacity,.42,.045);
   if(options.losses<30)return primary;
   // Preserve the old coverage team as a control. When the two are identical,
   // try a different reserve in place of the weakest unlocked contributor.
@@ -134,7 +217,7 @@ function plan(rows,opponents,fixed,capacity,options,tools){
     const free=adjusted.filter(r=>primary.includes(r.uid)&&!fixed.includes(r.uid));
     const impact=row=>contribution(history,row.uid,row.member)*35+Math.max(...row.scores);
     const drop=free.sort((a,b)=>impact(a)-impact(b))[0];
-    other=assemble(adjusted.filter(r=>r!==drop),fixed,capacity,.60,.09);
+    other=optimize(adjusted.filter(r=>r!==drop),capacity,.60,.09);
   }
   const members=new Map(rows.map(row=>[row.uid,row.member]));
   const memo=options.practice=[];

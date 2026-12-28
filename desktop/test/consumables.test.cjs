@@ -9,13 +9,13 @@ function fixture(kind='trainer'){
 }
 function advance(g){const at=Math.max(now,g.data.switchUntil,g.nextTick);assert.ok(g.tick(at));return at;}
 
-test('consumable rates follow inverse FRLG prices relative to one Kanto stone',()=>{
-  assert.equal(items.economy.evolutionDropChance,.015);assert.ok(Math.abs(items.dropChance-.0252)<1e-12);
+test('recovery items retain inverse price weights and gain the removed stone chance',()=>{
+  assert.equal(items.economy.evolutionDropChance,.0015);assert.equal(items.dropChance,.0387);
   assert.equal(items.drop(()=>items.dropChance),null);assert.equal(items.drop(()=>1),null);
   for(const [draw,id] of [[0,25],[5/24-1e-7,25],[5/24+1e-7,27],[15/24-1e-7,27],[15/24+1e-7,28],[19/24-1e-7,28],[19/24+1e-7,38],[.99999,38]]){const draws=[.025199,draw];assert.equal(items.drop(()=>draws.shift()).id,id);}
   const counts={25:0,27:0,28:0,38:0};
-  for(let i=0;i<100000;i++){let calls=0;const found=items.drop(()=>calls++?(i%24+.5)/24:(i+.5)/100000);if(found)counts[found.id]++;}
-  assert.deepEqual(counts,{25:525,27:1050,28:420,38:525});
+  for(let i=0;i<800000;i++){let calls=0;const found=items.drop(()=>calls++?(i%24+.5)/24:(i+.5)/800000);if(found)counts[found.id]++;}
+  assert.deepEqual(counts,{25:6450,27:12900,28:5160,38:6450});
   assert.equal(items.byId.get(38).priceEstimated,true);
 });
 test('wild victory awards a saved inventory item once; trainer victory has no consumable roll',()=>{

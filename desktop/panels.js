@@ -87,10 +87,10 @@ function destinationButton(kind,id,site){
   const habitat=kind==='habitat';
   if(state.outing?.kind===kind&&state.outing.id===id)return stopOuting(habitat?'탐색':'훈련');
   const label=habitat?'가까운 서식지로 이동 · '+site.name:'추천 사냥터로 이동';
-  const b=node('button','dex-destination',site.here?(habitat?'현재 서식지에 있어요':'현재 사냥터에 있어요'):label);
-  b.disabled=site.here;b.dataset.destination=kind;
+  const b=node('button','dex-destination',site.here?(habitat?'여기서 탐색하기':'여기서 훈련하기'):label);
+  b.dataset.destination=kind;
   if(!site.here&&state.kantoWorld?.flightAvailable)window.buddy.previewFlight?.(b,site.id,label);
-  b.onclick=()=>window.buddy.action('dex-travel',{kind,id,location:site.id});
+  b.onclick=()=>window.buddy.action('dex-travel',{kind,id,location:site.id,stay:site.here===true});
   return b;
 }
 function renderDex(){
@@ -187,7 +187,9 @@ function renderDex(){
     else window.buddy.insights?.('training',member.uid).then(site=>{
       if(!area.isConnected||!site)return;
       const levels='Lv.'+site.min+(site.max>site.min?'~'+site.max:'');
-      area.append(node('b','','추천 사냥터 · '+site.name),node('small','','야생 '+levels+(site.favorable?' · 상성 유리':'')),destinationButton('training',member.uid,site));
+      area.append(node('b','','추천 사냥터 · '+site.name),node('small','','야생 '+levels+(site.favorable?' · 상성 유리':'')));
+      if(!lineup.includes(member.uid))area.append(node('small','','훈련하려면 이 동료를 출전시켜 주세요.'));
+      area.append(destinationButton('training',member.uid,site));
     }).catch(()=>{if(area.isConnected)area.textContent='사냥터 정보를 불러오지 못했어요.';});
   }
   const friendshipLabel=node('p','friendship-label');friendshipLabel.append(node('b','','친밀도'),document.createTextNode(member.friendship.label));friendshipLabel.title='친밀도 '+member.friendship.value+' / '+member.friendship.max;root.append(friendshipLabel);

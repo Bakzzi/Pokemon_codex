@@ -168,6 +168,16 @@ test('a same-cell facility costs just the flight and honors its own gate',()=>{
  assert.equal(g.data.kantoWorld.location,'safari');assert.equal(g.data.mapTravel.bank,0);
  assert.equal(g.data.kantoWorld.journey,null);
 });
+test('switching to a banked flight while walking retains the selected habitat and resume setting',()=>{
+ const g=setup('indigo',0),d=g.data;
+ assert.ok(g.requestAction('dex-travel',{kind:'habitat',id:10,location:'viridian'},now));
+ const trip=structuredClone(d.storyTravel);
+ g.grantMovementResource();
+ assert.ok(g.requestAction('travel-bank',undefined,now+5000));finish(g);
+ assert.equal(d.kantoWorld.location,'viridian');assert.equal(d.mapTravel.bank,0);
+ assert.deepEqual(d.storyTravel,trip);
+ assert.ok(g.requestAction('dex-stop',null,now+10000));assert.equal(d.storyTravel.enabled,trip.outing.resume);
+});
 test('dex nearest habitat and training recommendation price and execute the same shortcut',()=>{
  for(const kind of ['habitat','training']){
   const g=setup(),d=g.data,id=kind==='habitat'?10:d.activeId;

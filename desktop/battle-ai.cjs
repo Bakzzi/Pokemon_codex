@@ -281,6 +281,19 @@ function plan(live,n,{allowSwitch=false,eligible=null}={}){
     }).sort((a,b)=>b.score-a.score).slice(0,2);
     options.push(...switches);
   }
+  // One-turn forecasts can reward surviving with a screen, then surviving
+  // again with a debuff, without ever landing a hit. Value real progress.
+  const pressure=new Map();
+  if(n===0&&actor.status!=='slp'&&actor.status!=='frz'){
+    for(const {move} of options){
+      if(!move||move.category==='Status'||move.selfdestruct||move.ohko||move.id==='recharge')continue;
+      if(move.flags.charge&&!actor.volatiles.twoturnmove&&!(move.id==='solarbeam'&&sim.field.weather==='sunnyday'))continue;
+      const hit=damage(sim,actor,target,move),chance=accuracy(sim,actor,target,move);
+      if(hit>0)pressure.set(move,Math.min(1,hit/target.hp)*chance);
+    }
+  }
+  const followThrough=actor.lastMove?.category==='Status'&&Math.max(0,...pressure.values())>=.2;
+  const lastChance=followThrough&&actor.getStat('spe')>target.getStat('spe')&&bestAttack(sim,target,actor)>=actor.hp;
   let best=null,stay=-Infinity,forecasts=0;const evaluations=[];
   for(const option of options){
     const chance=option.move?accuracy(sim,actor,target,option.move):1;
@@ -300,7 +313,14 @@ function plan(live,n,{allowSwitch=false,eligible=null}={}){
       return value;
     });
     // Compare likely counterplay, with extra weight on the worse response.
-    const value=values.reduce((s,v)=>s+v,0)/values.length*.6+Math.min(...values)*.4;
+    let value=values.reduce((s,v)=>s+v,0)/values.length*.6+Math.min(...values)*.4;
+    const hit=pressure.get(option.move)||0;
+    if(hit>=.25)value+=Math.min(26,hit*56);
+    // Keep life-saving heals and forced turns legal. An ordinary second
+    // setup turn must not sacrifice the last opportunity to attack.
+    if(followThrough&&option.move?.category==='Status'&&!option.move.heal&&option.move.id!=='rest'&&option.move.id!=='sleeptalk'){
+      value-=lastChance?260:55;
+    }
     const result={action:option.action,value,forecasts};
     evaluations.push({action:option.action,value});
     if(option.move)stay=Math.max(stay,value);

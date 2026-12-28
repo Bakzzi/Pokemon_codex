@@ -45,6 +45,16 @@ test('sleep usable moves are used while asleep and ordinary attacks return after
   assert.equal(pick(s),'move sleeptalk');s.p1.active[0].cureStatus();assert.equal(pick(s),'move bodyslam');
   const t=fixture('Snorlax',['bodyslam','rest','snore'],'Lapras',['watergun']);t.p1.active[0].setStatus('slp');t.p1.active[0].statusState.time=3;assert.equal(pick(t),'move snore');
 });
+test('a useful electric attack takes precedence over chaining defensive setup',()=>{
+  for(const level of [56,60,66]){
+    const p=set('Pikachu',['growl','thundershock','tailwhip','thunderwave','quickattack','doubleteam','slam','thunderbolt','agility','thunder','lightscreen'],level);
+    const s=new Battle({formatid:'gen3customgame',seed:[1,2,3,4],p1:{name:'one',team:[p]},p2:{name:'two',team:[set('Lapras',['confuseray','icebeam','surf','bodyslam'],54)]}});
+    if(level>=60)assert.equal(pick(s),'move thunderbolt');
+    s.makeChoices('move lightscreen','move icebeam');
+    assert.match(pick(s),/^move thunder(bolt)?$/);
+    s.destroy();
+  }
+});
 test('status, screens and weather are not repeatedly reapplied when already present',()=>{
   const s=fixture('Pikachu',['thunderbolt','thunderwave','lightscreen'],'Blastoise',['surf']);s.p2.active[0].setStatus('par');s.p1.addSideCondition('lightscreen',s.p1.active[0]);assert.equal(pick(s),'move thunderbolt');
   const t=fixture('Venusaur',['solarbeam','razorleaf','sunnyday'],'Blastoise',['surf']);t.field.setWeather('sunnyday',t.p1.active[0]);assert.equal(pick(t),'move solarbeam');

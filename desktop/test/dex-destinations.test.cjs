@@ -68,14 +68,87 @@ for(const [platform,T] of Object.entries({PC,Android})){
   assert.ok(g.requestAction('dex-travel',{kind:'training',id:uid,location:site.id},now));
   const t=finishJourney(g,now)+20000;
   assert.equal(g.data.kantoWorld.location,site.id);
-  assert.match(g.snapshot(t).activity,/훈련 중/);
+  assert.match(g.snapshot(t).activity,/출전시켜/);
   assert.deepEqual(g.data.slots,before);
+  assert.equal(g.newWild(t),false);
+  g.data.slots[1]=uid;
+  assert.match(g.snapshot(t).activity,/훈련 중/);
   assert.ok(g.requestAction('dex-stop',null,t));assert.ok(g.data.storyTravel.enabled);
   g.data.champion=true;g.data.badges=data.bosses.slice(0,8).map(b=>b.id);
   assert.ok(g.unlockJohto(t,[25]));
   const j=g.panelState(t),other=j.collection.find(p=>p.habitat&&!p.habitat.here);
   assert.ok(johto.canReach(g,johto.byId.get(other.habitat.id)));
   assert.ok(g.trainingGround(g.data.activeId).id.startsWith('j-'));
+ });
+ test(platform+' direct training rejects impossible attacks and prioritizes sustainable XP regardless of travel distance',()=>{
+  const g=ready(T,'indigo'),d=g.data;
+  d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.leaguePass=true;
+  d.kantoStory.roads={'route-12':now,'route-16':now};
+  for(const id of [93,50,51,104,105]){
+   const uid=g.addPokemon(id,32,'fixture',now),p=d.owned[uid];
+   const site=g.trainingGround(uid);assert.ok(site&&site.min<=37);
+   if(id===93){
+    assert.equal(site.id,'tower');
+    p.moves=[138];assert.equal(g.trainingGround(uid),null);
+   }else assert.notEqual(site.id,'tower');
+  }
+ });
+ test(platform+' deliberate local outing holds automatic league retries and does not consume travel credit',()=>{
+  const g=ready(T,'indigo'),d=g.data;
+  d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.leaguePass=true;
+  d.storyRetries={8:0};d.challengeDefeats={8:10};
+  const id=g.addPokemon(93,40,'fixture',now);
+  d.slots[1]=id;d.activeId=id;
+  const target=g.panelState(now).collection.find(p=>p.habitat?.here);
+  const before=structuredClone(d.mapTravel);
+  assert.ok(g.requestAction('dex-travel',{kind:'habitat',location:'indigo',id:target.id,stay:true},now));
+  assert.deepEqual(d.mapTravel,before);
+  assert.equal(g.automaticStoryTick(now),false);
+  assert.equal(g.snapshot(now).activity,'포켓몬 탐색 중');
+  assert.ok(g.requestAction('dex-stop',null,now));
+  assert.ok(g.automaticStoryTick(now));assert.equal(d.battle.bossIndex,8);
+ });
+ test(platform+' an outing checks the actual lead before spending an encounter, even after reload',()=>{
+  const g=ready(T,'diglett'),d=g.data;
+  d.badges=data.bosses.slice(0,8).map(b=>b.id);
+  const high=g.addPokemon(93,32,'fixture',now),low=g.addPokemon(9,23,'fixture',now);
+  d.slots=[high,low,null,null,null,null];d.activeId=high;d.slotLocks.fill(true);
+  assert.ok(g.requestAction('dex-travel',{kind:'habitat',location:'diglett',id:51,stay:true},now));
+  d.activeId=low;d.manualSelection=false;d.workTokens=5000;
+  const loaded=new T(d,now,{random:()=>.5});
+  assert.notEqual(loaded.newWild(now+1000),false);
+  assert.equal(loaded.data.activeId,high);assert.deepEqual(loaded.data.slots,d.slots);
+  d.slots[0]=null;d.activeId=low;d.battle=null;
+  assert.equal(g.newWild(now+1000),false);assert.match(g.snapshot(now+1000).activity,/출현 조건/);
+ });
+ test(platform+' the training target follows a committed upgrade, never a protected copy',()=>{
+  for(const locked of [false,true]){
+   const g=ready(T,'route-22'),d=g.data;
+   const id=g.addPokemon(19,5,'fixture',now);d.slots=[id,null,null,null,null,null];d.activeId=id;
+   d.slotLocks[0]=locked;d.seasonCaught[19]=d.caught[19]=d.caught[20]=now;
+   d.storyTravel={enabled:false,outing:{kind:'training',location:'route-22',id,resume:true}};
+   g.random=()=>0;wild(g,19,now);d.battle.foe.hp=1;
+   if(locked){
+    assert.equal(g.captureReplacementTarget(d.battle),null);assert.equal(d.storyTravel.outing.id,id);
+   }else{
+    assert.ok(g.capture(now));assert.ok(g.finishCapture(d.pendingBattle,now+15000));
+    assert.equal(d.owned[id],undefined);assert.equal(d.storyTravel.outing.id,d.slots[0]);
+    assert.equal(new T(d,now+20000).data.storyTravel.outing.id,d.slots[0]);
+   }
+  }
+ });
+ test(platform+' training uses the requested teammate and stops on reaching level 100',()=>{
+  const g=ready(T,'pewter'),d=g.data;
+  const id=g.addPokemon(93,99,'fixture',now);
+  d.slots[1]=id;d.slotLocks.fill(true);d.manualSelection=false;
+  d.storyTravel={enabled:false,outing:{kind:'training',location:'pewter',id,resume:true}};
+  const before=[...d.slots];d.workTokens=10000;
+  assert.ok(g.tick(now));assert.equal(d.activeId,id);assert.ok(d.battle);
+  assert.deepEqual(d.slots,before);
+  d.owned[id].xp=xpAt(93,100)-1;
+  g.gainXp(id,1,now+5000);
+  assert.deepEqual(d.storyTravel,{enabled:true});
+  assert.deepEqual(new T(d,now+6000).data.storyTravel,{enabled:true});
  });
  test(platform+' league wait shows completed wild battles only and is independent of the evolution queue',()=>{
   const g=ready(T,'indigo'),d=g.data;

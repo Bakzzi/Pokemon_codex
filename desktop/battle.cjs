@@ -130,13 +130,20 @@ function scoreMove(sim,actor,target,move){
 }
 // Deterministic party preview, using the same Gen III types/category/stats as combat.
 // This estimates a matchup; it never advances the native battle or consumes its RNG.
-function previewDamage(actor,target,move){
-  if(move.category==='Status'||(move.id==='dreameater'&&target.status!=='sleep')||(['snore','sleeptalk'].includes(move.id)&&actor.status!=='sleep'))return 0;
-  const typing=mon=>dex.species.get(species.get(mon.id).identifier).types;
-  const ability=mon=>abilities.get(mon.ability||abilityFor(mon.id))?.identifier.replaceAll('-','');
-  const defending=ability(target),attacking=ability(actor),types=typing(target);
+const typing=mon=>dex.species.get(species.get(mon.id).identifier).types;
+const ability=mon=>abilities.get(mon.ability||abilityFor(mon.id))?.identifier.replaceAll('-','');
+function multiplier(target,move){
+  const defending=ability(target),types=typing(target);
   const effectiveness=2**dex.getEffectiveness(move.type,types);
   if(!dex.getImmunity(move.type,types)||(move.type==='Ground'&&defending==='levitate')||(move.type==='Water'&&defending==='waterabsorb')||(move.type==='Electric'&&defending==='voltabsorb')||(move.type==='Fire'&&defending==='flashfire')||(move.flags.sound&&defending==='soundproof')||(defending==='wonderguard'&&effectiveness<=1&&move.id!=='struggle'))return 0;
+  if(move.ohko&&defending==='sturdy')return 0;
+  return effectiveness;
+}
+function previewDamage(actor,target,move){
+  if(move.category==='Status'||(move.id==='dreameater'&&target.status!=='sleep')||(['snore','sleeptalk'].includes(move.id)&&actor.status!=='sleep'))return 0;
+  const effectiveness=multiplier(target,move);
+  if(!effectiveness)return 0;
+  const defending=ability(target),attacking=ability(actor);
   const accuracy=move.accuracy===true?1:(move.accuracy||100)/100;
   if(move.ohko)return actor.level>=target.level?target.hp*.3:0;
   if(move.damage)return Math.min(target.hp,move.damage==='level'?actor.level:typeof move.damage==='number'?move.damage:0)*accuracy;
@@ -250,8 +257,7 @@ function practiceBattle(members,foes){
 }
 const strategyTools={
   moves:mon=>mon.moves.map(id=>simMoves.get(id)).filter(Boolean),
-  types:mon=>dex.species.get(species.get(mon.id).identifier).types,
-  ability:mon=>abilities.get(mon.ability)?.identifier.replaceAll('-',''),
+  types:typing,ability,multiplier,
   damage:previewDamage,preview:practiceBattle,
 };
 function recommendedParty(game,owned,team,fixed=[],capacity=6,options){

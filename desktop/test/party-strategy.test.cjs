@@ -47,7 +47,8 @@ for(const [name,Type] of Object.entries({PC,Android})){
     assert.equal(JSON.stringify(d),save);
   });
   test(name+' rehearsal can replace a weak reserve even when both rankings agree',()=>{
-    const g=fixture(Type,34);
+    // At 34 the optimized reserves now tie. At 38 the alternate wins the rehearsal.
+    const g=fixture(Type,38);
     g.data.challengeDefeats[5]=20;
     const primary=g.recommendedChallengeParty(5);
     g.data.challengeDefeats[5]=30;

@@ -128,6 +128,7 @@ function candidateActions(game){
     d.trainerSequence||d.mobileStory.safari.trip||d.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))||!w)return [];
  const checkpoint=w.blocked&&(johto?JW:KW).checkpoint(game);
  if(checkpoint?.canPass)return [{checkpoint}];
+ if(d.storyTravel?.outing?.location===w.location&&!w.journey&&!w.blocked)return [];
  if(w.journey&&!w.blocked){
   // Do not cancel or rebuild a paid trip. A newly eligible local gift can
   // interrupt a story leg, but never a manual route or a pending rematch.

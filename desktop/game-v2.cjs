@@ -490,6 +490,7 @@ class Game {
     d.collectionPartyPending=false;
     // A capture can fill a slot and queue collection rotation at the same time.
     const joined=new Set(d.collectionPartyJoined);
+    if(d.storyTravel?.outing?.kind==='training')joined.add(d.storyTravel.outing.id);
     if(d.manualSelection)joined.add(d.activeId);
     for(const a of d.pendingActions){
       if(['slot','select','evolve','device-learner'].includes(a.kind))joined.add(a.uid);
@@ -592,6 +593,7 @@ class Game {
     });
   }
   switchToLowest(reason,now){
+    if(reason==='balance'&&this.data.storyTravel?.outing&&require('../shared/dex-travel.cjs').lead(this)!==undefined)return false;
     const available=this.availablePartners();if(!available.length)return false;
     const levels=available.map(uid=>this.data.owned[uid].level),lowest=Math.min(...levels);
     if(reason==='balance'&&(this.data.battle||Math.max(...levels)-lowest<5))return false;
@@ -993,6 +995,8 @@ class Game {
     if(replacement&&replacementUid!==uid&&this.canReplaceWithCatch(old,b.foe)){
       this.data.slots=this.data.slots.map(member=>member===replacementUid?uid:member);
       if(this.data.activeId===replacementUid)this.data.activeId=uid;
+      const trip=this.data.storyTravel?.outing;
+      if(trip?.kind==='training'&&trip.id===replacementUid)trip.id=uid;
       for(const action of this.data.pendingActions)if(action.uid===replacementUid&&['select','slot'].includes(action.kind))action.uid=uid;
       if(this.daycareSelection?.includes(replacementUid))this.daycareSelection=this.daycareSelection.filter(member=>member!==replacementUid);
       delete this.data.owned[replacementUid];

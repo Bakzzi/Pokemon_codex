@@ -106,6 +106,23 @@ for(const [platform,Type] of Object.entries({PC,Android})){
     assert.match(limited.summary,/\/2/);
     for(const p of game.battleBoss().team.slice(1))assert.ok(!JSON.stringify(limited).includes(species.get(p.id).name));
   });
+  test(platform+' league recommendation and live assists avoid two redundant 4x weaknesses when a better answer is owned',()=>{
+    for(const losses of [0,10,20,30]){
+      const game=existing(Type,now,{random:()=>.5}),d=game.data;
+      d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.location='indigo';d.kantoWorld.leaguePass=true;
+      const ids=[22,25,28,45,59,76,101,106,107,110,112,121,122];
+      for(const id of ids){
+        if(id!==25)game.addPokemon(id,48,'fixture',now);
+        Object.assign(d.owned[id],{level:48,xp:require('../pokemon.cjs').xpAt(id,48),moves:[],moveMemory:[],formEntryLevel:48});
+        require('../move-access.cjs').update(d.owned[id]);
+      }
+      d.slots=ids.slice(0,6);d.activeId=25;d.challengeDefeats={8:losses};
+      const view=inspect(game),chosen=uids(view.recommended);
+      assert.ok(!chosen.includes(76)||!chosen.includes(112));
+      assert.ok(chosen.includes(45));assert.match(view.summary,/추천 23\/26/);
+      if(losses>=10){assert.ok(game.challenge(8,now));assert.deepEqual(d.slots,chosen);}
+    }
+  });
   test(platform+' covers the whole league before and during a live turn without disclosing the champion',()=>{
     const game=fixture(Type),d=game.data;
     d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.location='indigo';
