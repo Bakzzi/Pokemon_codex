@@ -46,6 +46,19 @@ function saffron(Type){
   d.kantoWorld.location='route-7';
   return {game,d,ids:resetSection(d,'trainers-gym-5')};
 }
+function leagueRoster(Type,losses,extra=[]){
+  const game=existing(Type,now,{random:()=>.5}),d=game.data;
+  d.badges=data.bosses.slice(0,8).map(b=>b.id);d.kantoWorld.location='indigo';d.kantoWorld.leaguePass=true;
+  const roster=[[25,67],[78,40],[93,34],[111,40],[140,38],[89,40],[75,45],[80,42],[22,47],[105,47],[87,42],...extra];
+  for(const [id,level] of roster){
+    if(id!==25)game.addPokemon(id,level,'fixture',now);
+    Object.assign(d.owned[id],{level,xp:require('../pokemon.cjs').xpAt(id,level),moves:[],moveMemory:[],formEntryLevel:level});
+    require('../move-access.cjs').update(d.owned[id]);
+  }
+  d.slots=roster.slice(0,6).map(([id])=>id);d.activeId=93;d.slotLocks=[true,false,false,false,false,false];
+  d.challengeDefeats={8:losses};
+  return game;
+}
 for(const [platform,Type] of Object.entries({PC,Android})){
   test(platform+' compares the real roster, moves and locks without changing a saved battle',()=>{
     const game=fixture(Type),d=game.data;
@@ -122,6 +135,35 @@ for(const [platform,Type] of Object.entries({PC,Android})){
       assert.ok(chosen.includes(45));assert.match(view.summary,/추천 23\/26/);
       if(losses>=10){assert.ok(game.challenge(8,now));assert.deepEqual(d.slots,chosen);}
     }
+  });
+  test(platform+' league considers shared 4x and 2x threats on both sides of assist and rehearsal thresholds',()=>{
+    for(const [losses,stage,foe] of [[0],[9],[10],[18],[20],[30,1,0],[34,2,3]]){
+      const game=leagueRoster(Type,losses),d=game.data;
+      if(stage!=null)d.challengeStudy={8:{losses:[{stage,foe,team:[25,75,80,22,105,87],members:{}}]}};
+      const team=uids(inspect(game).recommended);
+      assert.equal(team[0],25);
+      assert.equal(new Set(team).size,6);
+      assert.ok(!team.includes(75)||!team.includes(105));
+      for(const type of [11,15]){
+        const weak=team.filter(uid=>require('../pokemon.cjs').effective(type,species.get(d.owned[uid].id).types)>1);
+        assert.ok(weak.length<=(type===11?1:2));
+      }
+      if(losses>=10){
+        assert.ok(game.challenge(8,now));
+        assert.deepEqual(d.slots,team);
+      }else assert.equal(game.recommendedChallengeParty(8),null);
+    }
+  });
+  test(platform+' a backup able to relieve the sole counter in successive fights earns a place',()=>{
+    const game=leagueRoster(Type,18,[[3,55]]),d=game.data;
+    const team=uids(inspect(game).recommended);
+    const foes=segment(game,8).team.map(p=>battle.combatant(p.id,p.level,p.moves,p));
+    const handles=(uid,foe)=>battle.matchupScore(game.memberCombatant(d.owned[uid]),foe)>=100;
+    const alone=ids=>foes.filter(foe=>handles(25,foe)&&!ids.some(uid=>uid!==25&&handles(uid,foe))).length;
+    assert.equal(alone([25,75,80,22,105,87]),5);
+    assert.ok(alone(team)<=2);
+    assert.ok(game.challenge(8,now));
+    assert.deepEqual(d.slots,team);
   });
   test(platform+' covers the whole league before and during a live turn without disclosing the champion',()=>{
     const game=fixture(Type),d=game.data;

@@ -75,7 +75,7 @@ function assemble(rows,fixed,capacity,backup,depth){
 }
 // Keep the greedy coverage plan as a seed, then measure the whole party.
 // A trainer's coverage move matters even when it doesn't match their type.
-function teamPlanner(rows,opponents,fixed,tools){
+function teamPlanner(rows,opponents,fixed,tools,stages){
   const attacks=new Map();
   for(const foe of opponents){
     const types=new Set();
@@ -88,27 +88,72 @@ function teamPlanner(rows,opponents,fixed,tools){
       types.add(m.type);
     }
   }
-  const threats=[...attacks.values()];
+  const threats=[...attacks.values()].map(t=>({
+    moves:t.moves,weight:Math.min(1,t.count/Math.sqrt(opponents.length))
+  }));
+  const waveEnds=new Set();
+  let end=0;
+  for(const size of stages||[opponents.length])waveEnds.add(end+=size);
   const profiles=new Map(rows.map(row=>{
     const {member}=row;
     const exposure=threats.map(t=>Math.max(...Array.from(t.moves,m=>tools.multiplier(member,m))));
     const coverage=new Set(tools.moves(member).filter(m=>m.category!=='Status'&&m.basePower>0).map(m=>m.type));
-    return [row.uid,{row,exposure,coverage,canHit:row.scores.some(s=>s>=1)}];
+    // How much can a substitute contribute before fainting? A slow partner
+    // knocked out on entry is not a backup even with a super-effective move.
+    const races=row.metrics.map(({hit,incoming},j)=>{
+      const first=member.stats[6]>=opponents[j].stats[6]?1:0;
+      const turns=Math.ceil(1/Math.max(.001,incoming))-1+first;
+      const damage=Math.min(1,turns*hit);
+      const cost=hit?Math.min(1,(Math.ceil(1/hit)-first)*incoming):1;
+      return {damage,cost};
+    });
+    const weak=exposure.flatMap((x,i)=>x>1?[i]:[]);
+    return [row.uid,{row,exposure,weak,coverage,races,canHit:row.scores.some(s=>s>=1)}];
   }));
   function quality(party,backup,depth){
-    let total=0;
+    const group=party.map(r=>profiles.get(r.uid));
+    const load=party.map(()=>0);
+    const soleWins=party.map(()=>0);
+    let total=0,waveCovered=true,start=0;
     for(let j=0;j<opponents.length;j++){
-      let first=0,second=0,covered=false;
-      for(const row of party){
+      let first=0,second=0,answers=0,sole=-1;
+      let best=0,next=0,unable=0;
+      for(let i=0;i<party.length;i++){
+        const row=party[i],p=group[i];
         const s=row.scores[j];
         if(s>first){second=first;first=s;}else if(s>second)second=s;
-        if(profiles.get(row.uid).row.scores[j]>=100)covered=true;
+        if(p.row.scores[j]>=100){answers++;sole=i;}
+        const damage=p.races[j].damage;
+        if(!damage)unable++;
+        if(damage>best){next=best;best=damage;}else if(damage>next)next=damage;
         total+=depth*s;
       }
-      total+=first+backup*second+(covered?65:0);
+      total+=first+backup*second+(answers?65:0)+35*next;
+      if(!answers)waveCovered=false;
+      if(answers===1){
+        soleWins[sole]++;
+        // Count only damage races in which there is no other winning partner.
+        // Predict the strain within this trainer's team, without assuming bag use.
+        const cost=group[sole].races[j].cost;
+        const overflow=Math.min(cost,Math.max(0,load[sole]+cost-1));
+        total-=115*overflow*(1-next);
+        // Multiple substitutes can share a knockout, but not if half the
+        // party cannot even land a hit before going down.
+        if(unable*2>=group.length)total-=90*(1-next);
+        load[sole]+=cost;
+      }
+      if(waveEnds.has(j)){
+        // A complete wave is only covered if the same indispensable partner
+        // was not counted through more than a full HP bar.
+        if(waveEnds.size>1&&waveCovered&&load.every(hp=>hp<1))total+=65*(j+1-start);
+        load.fill(0);
+        start=j+1;
+        waveCovered=true;
+      }
     }
-    const group=party.map(r=>profiles.get(r.uid));
-    let risk=0;
+    // Repeated sole wins are a liability even across opponents: a fainted
+    // member can only come back if the bag happens to contain a revive.
+    let risk=soleWins.reduce((sum,n)=>sum+Math.max(0,n-2)**2,0)*12/opponents.length;
     for(let i=0;i<threats.length;i++){
       let weak=0,critical=0,resists=0;
       for(const p of group){
@@ -117,25 +162,54 @@ function teamPlanner(rows,opponents,fixed,tools){
         if(x>=4)critical++;
         if(x<1)resists++;
       }
-      // Escalate common weaknesses and especially pairs of 4x targets.
-      const weight=Math.min(1,threats[i].count/Math.sqrt(opponents.length));
-      risk+=weight*(1.5*Math.max(0,weak-1)**2+13*Math.max(0,critical-1)**2+
+      // A 4x and a 2x target can both be lost to the same move. Count that
+      // pair too, with an extra cost when three or more partners share a risk.
+      const weight=threats[i].weight;
+      risk+=weight*(1.5*Math.max(0,weak-1)**2+5*Math.max(0,weak-2)**2+
+        6*critical*(weak-critical)+13*Math.max(0,critical-1)**2+
         (weak&&!resists?2:0));
     }
     // A resistance alone is not a counter if none of its moves can hit.
     risk+=group.filter(p=>!p.canHit).length*15;
     for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
       const a=group[i],b=group[j];
+      // Two partners vulnerable to the same set of common attacks often
+      // cannot cover one another, even when their own moves are different.
+      let overlap=0;
+      for(const t of a.weak)if(b.exposure[t]>1)overlap+=threats[t].weight;
+      risk+=8*Math.max(0,overlap-1);
       if(a.row.member.id===b.row.member.id)risk+=8;
       if(a.coverage.size&&a.coverage.size===b.coverage.size&&[...a.coverage].every(t=>b.coverage.has(t)))risk+=1;
     }
     return total/opponents.length-risk;
   }
-  return function improve(pool,capacity,backup,depth){
+  function improve(pool,capacity,backup,depth){
     const seed=assemble(pool,fixed,capacity,backup,depth);
     const party=seed.map(uid=>pool.find(row=>row.uid===uid));
     let high=quality(party,backup,depth);
+    // For a small league roster check every legal combination. A single
+    // swap can remove an essential answer that a later swap would replace.
+    const free=capacity-fixed.length,unlocked=pool.filter(r=>!fixed.includes(r.uid));
+    let count=1;
+    for(let k=1;k<=free;k++)count=count*(unlocked.length-k+1)/k;
+    if(waveEnds.size>1&&count<=2000){
+      let best=party.slice();
+      function visit(i,start){
+        if(i===capacity){
+          const score=quality(party,backup,depth);
+          if(score>high+1e-6){high=score;best=party.slice();}
+          return;
+        }
+        for(let j=start;j<=unlocked.length-(capacity-i);j++){
+          party[i]=unlocked[j];visit(i+1,j+1);
+        }
+      }
+      visit(fixed.length,0);
+      return best.map(r=>r.uid);
+    }
+    const reserves=new Map();
     for(let pass=0;pass<capacity;pass++){
+      reserves.clear();
       let change=null;
       for(let i=fixed.length;i<party.length;i++){
         const original=party[i];
@@ -144,14 +218,34 @@ function teamPlanner(rows,opponents,fixed,tools){
           party[i]=candidate;
           const score=quality(party,backup,depth);
           party[i]=original;
+          if(score>(reserves.get(candidate)??-Infinity))reserves.set(candidate,score);
           if(score>high+1e-6){high=score;change={i,candidate};}
         }
       }
       if(!change)break;
       party[change.i]=change.candidate;
+      reserves.clear();
+    }
+    // Replacing one answer can leave a hole that the second replacement
+    // fills. Bound the shortlist for large collections and never move locks.
+    if(waveEnds.size>1&&party.length-fixed.length>=2&&reserves.size>=2){
+      const bench=[...reserves.keys()].sort((a,b)=>reserves.get(b)-reserves.get(a)).slice(0,10);
+      let best=null;
+      for(let i=fixed.length;i<party.length;i++)for(let j=i+1;j<party.length;j++){
+        const a=party[i],b=party[j];
+        for(let x=0;x<bench.length;x++)for(let y=0;y<x;y++){
+          party[i]=bench[x];party[j]=bench[y];
+          const score=quality(party,backup,depth);
+          if(score>high+1e-6){high=score;best=party.slice();}
+        }
+        party[i]=a;party[j]=b;
+      }
+      if(best)return best.map(r=>r.uid);
     }
     return party.map(r=>r.uid);
-  };
+  }
+  improve.fullScore=team=>quality(team.map(uid=>profiles.get(uid).row),.25,.01);
+  return improve;
 }
 function profile(foe,tools){
   const {moves}=tools;
@@ -191,7 +285,7 @@ function rating(member,moves,enemy,{hit,incoming},tools){
 function plan(rows,opponents,fixed,capacity,options,tools){
   if(!rows.length)return [];
   if(capacity<=fixed.length||rows.length<=capacity)return assemble(rows,fixed,capacity,.25,.01);
-  const optimize=tools?.multiplier&&opponents.length?teamPlanner(rows,opponents,fixed,tools):
+  const optimize=tools?.multiplier&&opponents.length?teamPlanner(rows,opponents,fixed,tools,options?.stages):
     (pool,n,b,d)=>assemble(pool,fixed,n,b,d);
   const base=()=>optimize(rows,capacity,.25,.01);
   if(!options||options.losses<20)return base();
@@ -230,7 +324,12 @@ function plan(rows,opponents,fixed,capacity,options,tools){
     memo.push({key,score});
     // Penalize repeatedly unsuccessful combinations, not individual unlucky losses.
     const defeats=history.filter(loss=>sameParty(loss.team,team)).length;
-    return score-Math.max(0,defeats-1)*.08;
+    // A short rehearsal samples one trainer. For a fixed multi-trainer
+    // roster, weigh the rest of the route as well (one race win ~100 points).
+    const share=wave.length/opponents.length;
+    const result=optimize.fullScore&&share<1?
+      share*score+(1-share)*optimize.fullScore(team)/100:score;
+    return result-Math.max(0,defeats-1)*.08;
   }
   try{
     const first=evaluate(primary),second=evaluate(other);

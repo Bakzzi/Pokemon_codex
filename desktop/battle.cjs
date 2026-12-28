@@ -264,8 +264,9 @@ function recommendedParty(game,owned,team,fixed=[],capacity=6,options){
   const opponents=team.map(p=>combatant(p.id,p.level,p.moves,p));
   const rows=owned.map(p=>{
     const member=game.memberCombatant(p);
-    const metrics=options?.losses>=20?opponents.map(()=>({})):null;
-    return {uid:p.uid,member,metrics,scores:opponents.map((foe,i)=>matchupScore(member,foe,metrics?.[i]))};
+    // Even the first recommendation needs the damage race for backup plans.
+    const metrics=opponents.map(()=>({}));
+    return {uid:p.uid,member,metrics,scores:opponents.map((foe,i)=>matchupScore(member,foe,metrics[i]))};
   });
   return strategy.plan(rows,opponents,fixed,capacity,options,strategyTools);
 }
