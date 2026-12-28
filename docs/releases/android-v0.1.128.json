@@ -1,0 +1,47 @@
+{
+  "version": "0.1.128",
+  "versionCode": 130,
+  "platform": "android",
+  "channel": "android-preview",
+  "sourceCommit": "3d24a25901a7830a7231b57161900fb173101b3d",
+  "sourceTag": "android-v0.1.128",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/android-v0.1.128",
+  "package": "io.github.bakzzi.pokemonidle",
+  "minSdk": 31,
+  "targetSdk": 36,
+  "artifact": "Pokemon-Idle-0.1.128.apk",
+  "bytes": 11966397,
+  "sha256": "07d533de8b564fb881dd47cfd426c0de7c2455dc66f917143ad66cd97950c0c3",
+  "signingCertificateSha256": "5604ed4e294970f902dbb88ded471d487fd99cce1f907b9963c43a7f7b2a0a44",
+  "build": {
+    "commands": [
+      "npm.cmd run mobile:bundle",
+      "gradle --offline --no-daemon assembleRelease assembleReleaseAndroidTest lintRelease -x bundleGame"
+    ],
+    "buildTools": "36.1.0",
+    "node": "22.11.0",
+    "gradle": "8.13",
+    "agp": "8.13.0"
+  },
+  "validation": {
+    "nodeTestsPassed": 1284,
+    "pixelArtCardAndControlChecks": true,
+    "leagueItemRecovery": true,
+    "storyPartyAndAssist": true,
+    "packagedBattleScenarios": 7,
+    "packagedRewardRecovery": true,
+    "githubDownloadSha256Matched": true,
+    "githubAssetDigestMatched": true,
+    "embeddedFilesMatched": 488,
+    "bundleSha256": "2c18c7225ead859ffe1ec32a8ba32caa474d1c9e023012fbb4c195fca504f321",
+    "lintRelease": "passed",
+    "lintWarnings": 264,
+    "foregroundAndBackgroundCases": 30,
+    "packagedChromiumSlotLocksAndMonthlyResetWithAndroidBridgeFixture": true,
+    "apkSignatureVerified": true
+  },
+  "retention": {
+    "publicLatest": "0.1.128",
+    "previousPublic": "0.1.127"
+  }
+}
