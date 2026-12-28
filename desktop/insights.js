@@ -152,6 +152,10 @@ globalThis.Insights=(()=>{
     readState=getState;
     const dialog=byId('party-view');
     byId('party-open').onclick=open;
+    window.buddy.onPartyOpen?.(()=>{
+      if(!readState()){window.buddy.partyView(false);return;}
+      open();
+    });
     byId('party-close').onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>window.buddy.partyView?.(false));
     dialog.addEventListener('click',e=>{

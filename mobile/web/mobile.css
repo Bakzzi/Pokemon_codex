@@ -1,14 +1,9 @@
 :root{color-scheme:dark;--bg:#17231e;--line:#455b43;--accent:#d3df9b}*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:#edf1e7;font:14px system-ui,sans-serif}body{display:flex;flex-direction:column;overflow:hidden}button{font:inherit;color:inherit;background:#2d4230;border:1px solid #5d7550;border-radius:9px;padding:11px 14px;min-height:44px}button:disabled{opacity:.4}[hidden]{display:none!important}.app-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #344936}.app-header>div{display:flex;align-items:center;gap:8px}.app-header img{width:28px;height:28px;image-rendering:pixelated}.app-header b{font-size:15px;letter-spacing:-.4px}.app-header button{font-size:12px;padding:8px 12px}#adventure{flex:1;overflow:auto;padding:12px 14px;background:radial-gradient(ellipse at 50% 10%,#324b33,transparent 65%)}iframe{border:0;width:100%;display:block;background:transparent}#battle-wrap{position:relative;width:100%;height:500px;overflow:hidden;max-width:480px;margin:auto}#battle{width:380px;height:500px;transform-origin:top left}.walk-card{padding:15px;border:1px solid var(--line);border-radius:12px;background:#223328;max-width:480px;margin:0 auto}.walk-card span,.walk-card small{display:block}.walk-card span{color:var(--accent);font-weight:650}.walk-card small{font-size:12px;line-height:1.7;color:#aebfa4;margin-top:7px}#app-notice{font-size:12px;line-height:1.7;color:#e7cf98;max-width:480px;margin:12px auto}#panel-wrap{flex:1;min-height:0;display:flex;flex-direction:column}#back{border:0;border-radius:0;text-align:left;background:#23372a;padding:10px 16px;min-height:44px}#panel{flex:1;min-height:0}dialog{color:#eef0de;background:#233128;border:1px solid #72885b;border-radius:15px;width:calc(100% - 28px);max-width:460px;max-height:90%;overflow:auto;padding:22px}dialog::backdrop{background:#07120bd9}dialog h2{font-size:21px;margin:0 0 16px}dialog h3{font-size:16px}dialog p{font-size:13px;line-height:1.8;color:#c2d0b8}dialog button{display:block;width:100%;margin:10px 0}dialog hr{border:0;border-top:1px solid var(--line);margin:22px 0}dialog .credit{font-size:10px;line-height:1.8;color:#a4b69a}#version{color:var(--accent)}
-.walk-counts{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px}.walk-counts p{margin:0;color:#b8c8ae;font-size:12px;line-height:1.6}.walk-counts b{color:#edf1e7;font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
 
-.walk-usage{margin-top:16px;padding-top:12px;border-top:1px solid #40583f}.walk-usage .walk-counts{margin-top:6px}
-
-.touch-card-heading,.touch-guide-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.touch-card-heading button,.touch-guide-header button{width:auto;margin:0;padding:7px 12px;min-height:44px;font-size:12px;flex-shrink:0}
-#move-stock{display:block;margin-top:4px;font-size:15px;font-variant-numeric:tabular-nums}
+.touch-guide-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.touch-guide-header button{width:auto;margin:0;padding:7px 12px;min-height:44px;font-size:12px;flex-shrink:0}
 #exchange-actions{text-align:center;font-weight:650}
 #exchange-cost{margin-top:2px;font-size:10px;font-weight:500}
-#remaining-actions{color:var(--accent);font-size:12px;margin:8px 0 0;font-variant-numeric:tabular-nums}
 .touch-guide-header h2{margin:0}
 #touch-guide{padding:18px;max-height:calc(100% - 24px)}
 #touch-guide-status{display:inline-block;margin:5px 0 0;padding:1px 9px;border:1px solid #5b7059;border-radius:99px;font-weight:700;color:#dae5ce}
@@ -31,3 +26,40 @@
 .touch-guide-help .touch-diagram-row strong{margin-left:0;color:#f2d695}
 .touch-diagram-menu{font-size:17px;line-height:1;color:#f6dca1;background:#5c4a31;padding:0 5px;border-radius:4px}
 .touch-guide-help button{margin-bottom:0}
+
+/* One shell for the adventure and all five reference screens. */
+:root{--bg:#13211d;--edge:#9ab89d33;--gold:#e2cb8d;--mint:#9dcfba}
+body{font-variant-numeric:tabular-nums;letter-spacing:-.15px}
+.app-header{flex:none;min-height:54px;padding:3px 8px 3px 14px;background:#172820;border-color:var(--edge);gap:6px}
+.app-header>div{margin-right:auto;gap:7px}
+.app-header img{width:24px;height:24px}
+.app-header b{font-size:14px;font-weight:600}
+#settings-open{display:grid;place-items:center;min-width:42px;padding:0;color:#c5d2c5;background:none;border:none}
+#recommend{min-height:36px;color:#d1dfac;border:1px solid #9fb77a40;font-weight:550;background:#26392c;border-radius:9px;font-size:12px;padding:6px 11px}
+#dock{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:0 4px;background:linear-gradient(#1e322a,#182b24);border-top:1px solid #91b29240}
+#dock button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#a4b9ac;background:none;border:0;border-radius:0;font-size:11px;font-weight:500;padding:7px 0 5px;height:clamp(58px,7.8vh,70px);white-space:nowrap;letter-spacing:-.4px}
+#dock button[aria-pressed=true]{color:#d9e7a7;background:linear-gradient(#9ab97614,transparent)}
+#dock button[aria-pressed=true]:before{content:"";position:absolute;top:-1px;left:27%;right:27%;height:2px;background:#ccdb92;box-shadow:0 2px 9px #bbd77855}
+#dock button:active,#settings-open:active{background:#c8dfa116}
+#back{padding:8px 16px;color:#d4e2cc;font-size:13px;background:#1e3128;border-bottom:1px solid var(--edge)}
+#adventure{display:flex;flex-direction:column;align-items:center;padding:0 0 12px;min-height:0;overflow-x:hidden;background:linear-gradient(#142837,#13211d 52%)}
+#battle-wrap{flex:1 0 auto;min-height:min(108vw,518px);height:auto;max-height:720px;margin:0 auto}
+#battle{position:absolute;inset:0}
+.walk-card{width:min(calc(100% - 28px),450px);padding:0 14px;background:linear-gradient(110deg,#203329,#1c2e26);border-radius:15px;border-color:var(--edge);box-shadow:inset 0 1px #ffffff05,0 4px 10px #030c0614}
+.wallet{display:grid;grid-template-columns:1fr auto;align-items:center;gap:9px;padding-block:14px}
+.balance{display:flex;align-items:center;gap:7px;min-width:0;color:var(--gold)}
+.balance+.balance{color:var(--mint)}
+.balance svg{flex:none;width:15px;height:15px}
+.wallet span,.wallet #remaining-actions{font-size:13px;line-height:1.55;letter-spacing:-.25px;font-weight:500;margin:0;color:#e0e9db}
+.wallet span b{font-weight:600}
+#exchange-actions{grid-column:2;grid-row:1/3;padding:9px 13px;border-color:#a2be784d;background:#344932;color:#dce8b3;border-radius:10px;font-size:13px;font-weight:600}
+#exchange-cost{font-size:10px;color:#bdcbad}
+.today{border-top:1px solid var(--edge);font-size:12px;color:#a4b9ac}
+.today summary,.today>div{display:grid;grid-template-columns:1fr 1.65fr 1.3fr 10px;align-items:center;gap:5px;min-height:43px;white-space:nowrap}
+.today summary::-webkit-details-marker{display:none}
+.today summary:after{content:"";width:5px;height:5px;border:solid #acbfa6;border-width:0 1px 1px 0;transform:rotate(45deg);margin-bottom:3px}
+.today[open] summary:after{transform:rotate(225deg);margin:3px 0 0}
+.today b{color:#d6e1d4;font-weight:500}
+#touch-home-open{margin:0 0 10px;min-height:38px;padding:6px;font-size:12px;width:100%;color:#d9e5bd;background:#b1c9950d;border-color:var(--edge)}
+#app-notice{margin:6px 14px 0}#app-notice:empty{display:none}
+@media(max-width:350px){.app-header{padding-left:9px;gap:3px}.app-header b{font-size:13px}#recommend{padding-inline:7px}.walk-card{padding:0 10px}.today{font-size:11px}#exchange-actions{padding:8px 10px}}

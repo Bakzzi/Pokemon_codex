@@ -54,6 +54,10 @@ function switchTab(value){
   if(value!=='usage')globalThis.Insights?.stop();
   if(value!=='challenge')globalThis.WorldMap?.close();
   tab=['collection','challenge','journal','usage','daycare','connections'].includes(value)?value:'collection';
+  if(mobilePanel){
+    document.body.dataset.panel=tab;
+    document.querySelector('.panel-heading h1').textContent=document.querySelector('[data-tab="'+tab+'"]').textContent;
+  }
   if(tab==='challenge')globalThis.WorldMap?.show();
   if(tab==='challenge')for(const card of document.querySelectorAll('.challenge-card'))card.open=false;
   if(tab==='collection'&&!mobilePanel){selected=null;memberUid=null;detailSignature='';}
@@ -100,17 +104,28 @@ function renderDex(){
   const signature=JSON.stringify([lineup,[...numbers],state.collection.map(p=>[p.id,p.seen,p.caught,p.owned,p.level,p.expPercent,p.count,p.captureReserved,p.acquisition.summary]),$('filter').value,$('search').value]);
   if(signature!==dexSignature){
     dexSignature=signature;const filter=$('filter').value,query=$('search').value.trim().toLowerCase();
-    const cards=state.collection.filter(p=>(filter==='all'||(filter==='uncaught'?!p.caught:p[filter]))&&(!query||String(p.id)===query||p.name.toLowerCase().includes(query))).map(p=>{
+    const cards=state.collection.filter(p=>(filter==='all'||(filter==='party'?numbers.has(p.id):filter==='uncaught'?!p.caught:p[filter]))&&(!query||String(p.id)===query||p.name.toLowerCase().includes(query))).map(p=>{
       const b=node('button','dex-card'+(p.seen?'':' unseen')+(p.caught?' caught':'')+(p.id===selected?' selected':''));b.dataset.id=p.id;
-      b.setAttribute('aria-label','No.'+p.id+' '+p.name+(p.caught?' · 포획 완료':''));b.append(img(p.id));
+      b.setAttribute('aria-label','No.'+p.id+' '+p.name+(p.caught?' · 포획 완료':''));b.append(node('span','dex-number','No.'+p.id),img(p.id));
       const slots=numbers.get(p.id)?.sort((a,b)=>a-b);
       if(slots){
-        const mark=node('span','dex-slots',slots.join('·'));mark.title='내 파티 '+slots.join(', ')+'번 칸';
+        b.classList.add('in-party');
+        const mark=node('span','dex-slots',slots.join('·')+(slots.length===1?'번':''));if(slots.length>1)mark.dataset.multiple='';
+        mark.title='내 파티 '+slots.join(', ')+'번 칸';
         b.setAttribute('aria-label',b.getAttribute('aria-label')+' · '+mark.title);b.append(mark);
       }
-      const label=node('span','label');if(p.caught){const ball=node('i','ball');ball.title='포획 완료';label.append(ball);}label.append(document.createTextNode('No.'+p.id+' '+p.name));b.append(label,node('small','',p.owned?levelText(p)+(p.count>1?' · '+p.count+'마리':''):p.caught?'도감 등록 완료':p.seen?'발견':'미발견'));
-      if(p.owned)b.querySelector('small').title=levelText(p)+(p.count>1?' · 가장 높은 레벨·경험치의 개체':'');
-      if(!p.owned&&!p.caught){const hint=b.querySelector('small');hint.textContent=p.acquisition.summary;hint.title=p.acquisition.summary;}
+      const label=node('span','label');
+      if(p.caught){const ball=node('i','ball');ball.title='포획 완료';label.append(ball);}
+      label.append(document.createTextNode(p.name));
+      const caption=p.owned?levelText(p):p.caught?'도감 등록 완료':p.seen?'발견':'미발견';
+      b.append(label,node('small','',caption));
+      if(p.owned&&p.count>1){
+        const count=node('span','dex-count','×'+p.count);
+        count.title='보유 '+p.count+'마리 · 가장 높은 레벨과 경험치를 표시해요.';
+        b.append(count);
+      }
+      if(!p.owned&&!p.caught)b.querySelector('small').title=p.acquisition.summary;
+      b.setAttribute('aria-label',b.getAttribute('aria-label')+' · '+caption);
       b.onclick=()=>{if(mobilePanel)dexListScroll=document.querySelector('.dex-layout').scrollTop;selected=p.id;detailSignature='';render();if(mobilePanel){document.querySelector('.dex-layout').scrollTop=0;const heading=$('detail').querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});}};return b;
     });$('dex-grid').replaceChildren(...cards);
   }

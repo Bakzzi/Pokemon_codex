@@ -13,6 +13,33 @@ function fixture(){
   const run=code=>vm.runInContext(code,c);
   return {status,calls,timers,run,tick:()=>intervals[0](),start:()=>run('mobileLifecycle(true)'),snapshot:()=>JSON.parse(run('JSON.stringify({game:game.data,mobile:progression.checkpoint(),active,updatePaused,fatal})')),stored:()=>stored,setSaveOk:value=>{saveOk=value;},advance:ms=>{now+=ms;}};
 }
+test('home and all five dock pages stay in sync through back and a hidden resize',()=>{
+ const f=fixture();f.start();
+ f.run("$('panel-wrap').hidden=true; $('battle-wrap').clientHeight=481;resize()");
+ assert.equal(f.run("$('battle').style.height"),'481px');
+ for(const id of ['usage-open','nav-journal','nav-daycare']){
+   f.run("$('"+id+"').onclick()");
+   assert.equal(f.run("$('"+id+"').getAttribute('aria-pressed')"),'true');
+   assert.equal(f.run("$('nav-adventure').getAttribute('aria-pressed')"),'false');
+   assert.ok(f.run("$('adventure').hidden && !$('panel-wrap').hidden && $('back').hidden"));
+ }
+ f.run("$('battle-wrap').clientHeight=0;resize()");
+ assert.equal(f.run("$('battle').style.height"),'481px');
+ assert.ok(f.run('mobileBack()'));
+ assert.equal(f.run("$('nav-adventure').getAttribute('aria-pressed')"),'true');
+ assert.ok(f.run("!$('adventure').hidden && $('panel-wrap').hidden"));
+ assert.equal(f.run('mobileBack()'),false);
+});
+test('recommendation dialog blocks navigation until dismissed and detail back stays in the dex',()=>{
+ const f=fixture();f.start();
+ f.run("$('panel-wrap').hidden=true;$('recommend').onclick();$('usage-open').onclick()");
+ assert.ok(f.run("partyOpen && returnHome && $('dock').inert && panelTab!=='usage'"));
+ f.run("showAdventure();$('nav-collection').disabled=false;$('nav-collection').onclick();panelDetail=true;$('back').hidden=false");
+ assert.ok(f.run('mobileBack()'));
+ assert.ok(f.run("!panelDetail && $('back').hidden && !$('panel-wrap').hidden && !$('dock').inert"));
+ assert.ok(f.run('mobileBack()'));
+ assert.ok(f.run("!$('adventure').hidden"));
+});
 test('touch card shows today, calendar month and lifetime',()=>{
  const f=fixture();Object.assign(f.status,{todayTouches:71,monthlyTouches:9000,touches:103444,monthlySince:'2026-11-15'});f.start();
  assert.equal(f.run("$('touch-today').textContent"),'71회');assert.equal(f.run("$('touch-month').textContent"),'9,000회');assert.equal(f.run("$('touch-total').textContent"),'103,444회');

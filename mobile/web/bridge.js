@@ -19,6 +19,7 @@ window.buddy={
   },
   partyView(open){parent.postMessage({type:'party-view',open},location.origin);},
   onHide(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='panel-hide')fn();});},
+  onPartyOpen(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='party-open')fn();});},
   onPartyBack(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='party-back')fn();});},
   onState(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='state')fn(e.data.state);});if(document.readyState!=='loading')requestInitialState();},
   onTab(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='tab')fn(e.data.tab);});},

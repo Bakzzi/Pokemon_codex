@@ -1,6 +1,18 @@
 'use strict';
 const $=id=>document.getElementById(id),native=window.Android;
-let partyOpen=false;
+let partyOpen=false,returnHome=false;
+const tabs=['adventure','collection','challenge','daycare','journal','usage'];
+const tabButton=tab=>$(tab==='usage'?'usage-open':'nav-'+tab);
+function markTab(tab){
+  for(const key of tabs)tabButton(key).setAttribute('aria-pressed',String(key===tab));
+}
+function partyControls(open){
+  partyOpen=open;
+  $('dock').inert=open;
+  $('settings-open').disabled=open;
+  $('recommend').disabled=open;
+  $('back').disabled=open;
+}
 function usageSnapshot(){
   const today=MobileProgression.localDay(),days=JSON.parse(native.dailyHistory());
   for(const [date,movement] of Object.entries(game.data.mapTravel?.movementDays||{})){
@@ -12,7 +24,11 @@ function usageSnapshot(){
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('panel').contentWindow)return;
   const {type,id,kind,open}=e.data||{};
-  if(type==='party-view'){partyOpen=!!open;return;}
+  if(type==='party-view'){
+    partyControls(!!open);
+    if(!open&&returnHome)showAdventure();
+    return;
+  }
   if(type!=='insights'||!['usage','party','training'].includes(kind))return;
   const reply={type:'insights-result',id};
   try{reply.value=kind==='usage'?usageSnapshot():kind==='training'?game.trainingGround(e.data.uid):game.recommendedParty();}
@@ -59,16 +75,53 @@ $('save-error').oncancel=e=>e.preventDefault();
 $('save-retry').onclick=retrySave;
 function snapshot(){return {...game.panelState(),scene:game.automaticStoryScene(),phase:'working',source:{connected:true},compact:false,pinned:false,demo:false,notice,remote:{connections:[]}};}
 function formatUsage(millis){const minutes=Math.floor((Number.isFinite(millis)&&millis>0?millis:0)/60000);return Math.floor(minutes/60).toLocaleString('ko-KR')+'시간 '+minutes%60+'분';}
-function publish(){if(fatal){$('app-notice').textContent=notice;return;}const s=snapshot();for(const id of ['battle','panel'])$(id).contentWindow.postMessage({type:'state',state:s},location.origin);renderScene(s);renderActionWallet();$('app-notice').textContent=notice;}
-function openPanel(tab){panelTab=tab;panelDetail=false;$('back').textContent='‹ 모험으로';$('adventure').hidden=true;$('panel-wrap').hidden=false;$('panel').contentWindow.postMessage({type:'tab',tab},location.origin);publish();}
+function publish(){if(fatal){$('app-notice').textContent=notice;return;}const s=snapshot();
+  tabButton('challenge').disabled=!!s.kantoStory?.guided;
+  tabButton('collection').disabled=!!s.kantoStory?.guided&&!s.kantoStory.dexObtained;
+  for(const id of ['battle','panel'])$(id).contentWindow.postMessage({type:'state',state:s},location.origin);renderScene(s);renderActionWallet();$('app-notice').textContent=notice;}
+function openPanel(tab){
+  if(!tabs.includes(tab)||partyOpen||tabButton(tab).disabled)return;
+  if(tab==='adventure'){showAdventure();return;}
+  if(!$('panel-wrap').hidden&&tab===panelTab){
+    if(panelDetail)back();
+    return;
+  }
+  panelTab=tab;panelDetail=false;$('back').hidden=true;
+  $('adventure').hidden=true;$('panel-wrap').hidden=false;
+  markTab(tab);
+  $('panel').contentWindow.postMessage({type:'tab',tab},location.origin);
+  publish();
+}
 function showAdventure(){
-  partyOpen=false;
+  returnHome=false;
+  if(partyOpen)partyControls(false);
   $('adventure').hidden=false;$('panel-wrap').hidden=true;
-  resize();
+  $('adventure').scrollTop=0;
+  markTab('adventure');resize();
   $('panel').contentWindow.postMessage({type:'panel-hide'},location.origin);
 }
-$('usage-open').onclick=()=>openPanel('usage');
-function back(){if(partyOpen){partyOpen=false;$('panel').contentWindow.postMessage({type:'party-back'},location.origin);return true;}if($('reset-confirm').open){$('reset-confirm').close();return true;}if($('touch-guide').open){$('touch-guide').close();return true;}if($('settings').open){$('settings').close();return true;}if(!$('panel-wrap').hidden){if(panelDetail){panelDetail=false;$('back').textContent='‹ 모험으로';$('panel').contentWindow.postMessage({type:'dex-back'},location.origin);return true;}showAdventure();return true;}return false;}
+for(const tab of tabs)tabButton(tab).onclick=()=>openPanel(tab);
+markTab('adventure');
+$('recommend').onclick=()=>{
+  returnHome=$('panel-wrap').hidden;
+  if(returnHome){
+    $('adventure').hidden=true;$('panel-wrap').hidden=false;$('back').hidden=true;
+  }
+  partyControls(true);
+  $('panel').contentWindow.postMessage({type:'party-open'},location.origin);
+};
+function back(){
+  if(partyOpen){$('panel').contentWindow.postMessage({type:'party-back'},location.origin);return true;}
+  for(const id of ['reset-confirm','touch-guide','settings']){
+    if($(id).open){$(id).close();return true;}
+  }
+  if($('panel-wrap').hidden)return false;
+  if(panelDetail){
+    panelDetail=false;$('back').hidden=true;
+    $('panel').contentWindow.postMessage({type:'dex-back'},location.origin);
+  }else showAdventure();
+  return true;
+}
 window.mobileBack=()=>$('save-error').open||back();
 function action(action,value){
   if(fatal||updatePaused)return;
@@ -91,7 +144,29 @@ function action(action,value){
     save();publish();
   }catch(e){native.reportError(String(e));notice='이 행동을 처리하지 못했어요. 다시 선택해 주세요.';publish();}
 }
-window.addEventListener('message',e=>{if(e.origin!==location.origin||!['battle','panel'].some(id=>$(id).contentWindow===e.source))return;if(e.data.type==='ready'){publish();if(e.source===$('panel').contentWindow)e.source.postMessage({type:'tab',tab:panelTab},location.origin);}else if(e.data.type==='dex-view'&&e.source===$('panel').contentWindow){panelDetail=!!e.data.detail;$('back').textContent=panelDetail?'‹ 도감 목록':'‹ 모험으로';}else if(e.data.type==='action')action(e.data.action,e.data.value);});
+function frameReady(id){
+  if(fatal)return;
+  publish();
+  if(id==='panel'){
+    $('recommend').disabled=partyOpen;
+    $('panel').contentWindow.postMessage({type:'tab',tab:panelTab},location.origin);
+  }
+}
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin)return;
+  const id=['battle','panel'].find(id=>$(id).contentWindow===e.source);
+  if(!id)return;
+  if(e.data.type==='ready')frameReady(id);
+  else if(e.data.type==='dex-view'&&id==='panel'){
+    panelDetail=panelTab==='collection'&&!!e.data.detail;
+    $('back').hidden=!panelDetail||returnHome;
+  }else if(e.data.type==='action')action(e.data.action,e.data.value);
+});
+// A cached frame can post ready before the host finishes loading the game bundle.
+window.addEventListener('load',()=>{
+  if($('recommend').disabled&&!partyOpen)frameReady('panel');
+  else if(!fatal)publish();
+});
 function renderActionWallet(){
   if(!game||!progression)return;
   const {stock,available,remaining}=game.actionWallet();
@@ -165,9 +240,9 @@ $('install-permission').onclick=()=>native.allowUpdates();$('update-check').oncl
 function resize(){
   const wrap=$('battle-wrap'),width=wrap.clientWidth;
   // A hidden adventure has no layout. Never persist a zero-sized battle frame.
-  if(!width)return;
+  if(!width||!wrap.clientHeight)return;
   const scale=width/380;
-  $('battle').style.transform='scale('+scale+')';wrap.style.height=500*scale+'px';
+  $('battle').style.transform='scale('+scale+')';$('battle').style.height=Math.ceil(wrap.clientHeight/scale)+'px';
 }
 window.addEventListener('resize',resize);
 if(window.ResizeObserver)new ResizeObserver(resize).observe($('battle-wrap'));

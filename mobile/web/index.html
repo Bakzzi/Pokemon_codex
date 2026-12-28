@@ -1,11 +1,29 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; img-src 'self' data:; connect-src 'none'"><title>포켓몬 작은 모험</title><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="story.css"></head><body>
-<header class="app-header"><div><img src="assets/items/poke-ball.png" alt=""><b>포켓몬 작은 모험</b></div><button id="settings-open" aria-label="설정 열기">설정</button></header>
+<header class="app-header"><div><img src="assets/items/poke-ball.png" alt=""><b>포켓몬 작은 모험</b></div><button id="recommend" type="button" aria-haspopup="dialog" disabled>추천 파티</button><button id="settings-open" aria-label="설정 열기"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h2v1h1v2h-1v2h3v4h-3v2h1v2h-1v1h-2v-1h-2v3H8v-3H6v1H4v-1H3v-2h1v-2H1V8h3V6H3V4h1V3h2v1h2z M7 7v6h6V7z"/></svg></button></header>
 <main id="adventure"><div id="battle-wrap"><iframe id="battle" src="battle.html" title="자동 모험"></iframe>
 <section id="story-scene" aria-label="트레이너 대화" hidden><div id="story-stage"><img id="story-portrait" alt=""><img id="story-hero" alt=""><img id="story-foe" alt=""><img id="story-hero-ball" src="assets/items/poke-ball.png" alt=""><img id="story-foe-ball" src="assets/items/poke-ball.png" alt=""></div><button id="story-next"><b id="story-name"></b><span id="story-text" aria-live="polite"></span><small id="story-hint"></small></button></section>
-</div><section class="walk-card"><div class="touch-card-heading"><span>폰 사용 시간</span><button id="usage-open" type="button">달력 보기</button></div><div class="walk-counts"><p>오늘 <b id="usage-today">0시간 0분</b></p><p>이번 달 <b id="usage-month">0시간 0분</b></p><p>총 <b id="usage-total">0시간 0분</b></p></div><div class="walk-usage"><div class="touch-card-heading"><span>터치 횟수</span><button id="touch-home-open" type="button">터치 기록 켜기</button></div><div class="walk-counts"><p>오늘 <b id="touch-today">0회</b></p><p>이번 달 <b id="touch-month">0회</b></p><p>총 <b id="touch-total">0회</b></p></div></div>
-<div class="walk-usage"><div class="touch-card-heading"><div><span>이동 자원</span><b id="move-stock">0개</b></div><button id="exchange-actions" type="button" disabled>행동 10회 받기<small id="exchange-cost">이동 자원 1개 사용</small></button></div><p id="remaining-actions">남은 행동 0회</p></div>
+</div><section class="walk-card" aria-label="모험 자원">
+  <div class="wallet">
+    <div class="balance"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h6l-5 7h6L6 20l2-9H3z"/></svg><span id="remaining-actions">남은 행동 0회</span></div>
+    <div class="balance"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 1h4v2h-2v2H9v3H7v3H5V8H1V6h3V4h3V2h2z M15 8h3v3h-3v2h-2v3h-2v3H7v-2H5v-3h4v-2h3v-2h3z"/></svg><span>이동 자원 <b id="move-stock">0개</b></span></div>
+    <button id="exchange-actions" type="button" disabled>행동 10회 받기<small id="exchange-cost">이동 자원 1개 사용</small></button>
+  </div>
+  <details class="today">
+    <summary>오늘 <b id="usage-today">0시간 0분</b><b id="touch-today">0회</b></summary>
+    <div>이번 달 <b id="usage-month"></b><b id="touch-month"></b></div>
+    <div>총 누적 <b id="usage-total"></b><b id="touch-total"></b></div>
+  </details>
+  <button id="touch-home-open" type="button" hidden>터치 기록 켜기</button>
 </section><p id="app-notice" role="status"></p></main>
-<section id="panel-wrap" hidden><button id="back">‹ 모험으로</button><iframe id="panel" src="panels.html" title="도감"></iframe></section>
+<section id="panel-wrap" hidden><button id="back" hidden>‹ 도감 목록</button><iframe id="panel" src="panels.html" title="도감"></iframe></section>
+<nav id="dock" aria-label="모험 메뉴">
+  <button id="nav-adventure" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 1h6v1h2v1h2v2h1v2h1v6h-1v2h-1v2h-2v1h-2v1H7v-1H5v-1H3v-2H2v-2H1V7h1V5h1V3h2V2h2z M7 3v1H5v1H4v2H3v2h3V7h1V6h6v1h1v2h3V7h-1V5h-1V4h-2V3z M8 8v4h4V8z M3 11v2h1v2h1v1h2v1h6v-1h2v-1h1v-2h1v-2h-3v2h-1v1H7v-1H6v-2z"/></svg>모험</button>
+  <button id="nav-collection" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 1h14v1h1v16h-1v1H3v-1H2V2h1z M4 3v5h6V6h2V5h4V3z M4 10v7h12V7h-3v1h-2v2z M5 4h3v3H5z M6 12h8v2H6z"/></svg>도감</button>
+  <button id="nav-challenge" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 4h2V3h2V2h3v1h3v1h2V3h2V2h4v14h-2v1h-2v1h-2v-1h-3v-1H7v1H5v1H1z M3 6v9h2v-1h1V5H5v1z M8 5v9h2v1h2V6h-2V5z M14 6v9h1v-1h2V5h-2v1z"/></svg>타운맵</button>
+  <button id="nav-daycare" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 1h6v2h2v1h2v4h1v2h1v7h-2v2H3v-2H1v-7h1V8h1V4h2V3h2z M5 6v10h1v-5h8v5h1V6h-2V5H7v1z M8 13v3h4v-3z M7 7h6v2H7z"/></svg>가방</button>
+  <button id="nav-journal" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 1h14v1h1v16H4v-1H2V3h1z M4 3v10h1V3z M7 3v10h9V3z M4 15v1h12v-1z M9 6h5v2H9z"/></svg>모험 기록</button>
+  <button id="usage-open" type="button"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 17h18v2H1z M2 9h4v6H2z M8 2h4v13H8z M14 6h4v9h-4z"/></svg>사용량</button>
+</nav>
 <dialog id="settings"><h2>모험 설정</h2><p>폰 사용 20초마다 행동 1회를 받아요. 1시간 연속 사용하면 행동 1회를 더 받아요.</p><button id="touch-settings-open" aria-describedby="touch-status">터치 기록 켜기</button><p id="touch-status">터치 기록 · 꺼짐</p><hr><h3>자동 업데이트</h3><p id="update-status">새 버전은 자동으로 확인하고 설치해요.</p><button id="install-permission">앱 업데이트 설치 허용</button><button id="update-check">지금 확인</button><button id="update-confirm" hidden>시스템 설치 화면 열기</button><hr><small id="version"></small><p class="credit">원작 모모찡 · momozzing<br>Pokémon © Nintendo / Creatures / GAME FREAK<br>비공식 비영리 팬 프로젝트 · MIT<br>전투 엔진 Pokémon Showdown / @pkmn (MIT)<br>로이·로사 도트 Monicaccina (Ody-chan)</p><hr><button id="reset-open" class="danger-button">완전 초기화</button><button id="settings-close">닫기</button></dialog>
 <dialog id="save-error" aria-labelledby="save-error-title" aria-describedby="save-error-message">
   <h2 id="save-error-title">모험을 잠시 멈췄어요</h2>

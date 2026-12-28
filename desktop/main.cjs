@@ -105,7 +105,7 @@ async function start(){
       if(action==='compact'){
         settings.compact=!settings.compact;win.setResizable(true);widgetPlacement.resize(settings.compact);win.setResizable(false);
       }
-      if(action==='panel'){openPanel(['collection','challenge','journal','daycare','connections'].includes(value)?value:'collection').catch(console.error);}
+      if(action==='panel'){openPanel(['collection','challenge','journal','daycare','usage','connections'].includes(value)?value:'collection').catch(console.error);}
       if(action==='story-open')win.showInactive();
       if(action==='remote-add'&&remotes)result=!!remotes.add(value?.config,value?.secret||'',!!value?.remember);
       if(action==='remote-connect'&&remotes)result=remotes.connect(value?.id,value?.credentials);
@@ -423,7 +423,7 @@ function updateTray(){
   const update=updater?.snapshot();
   tray.setContextMenu(Menu.buildFromTemplate([
     {label:'포켓몬 보기',click:()=>win.showInactive()},{label:'도감',click:()=>openPanel('collection')},
-    {label:'타운맵',click:()=>openPanel('challenge')},{label:'가방',click:()=>openPanel('daycare')},{label:'모험 기록',click:()=>openPanel('journal')},
+    {label:'타운맵',click:()=>openPanel('challenge')},{label:'가방',click:()=>openPanel('daycare')},{label:'모험 기록',click:()=>openPanel('journal')},{label:'사용량',click:()=>openPanel('usage')},
     {label:'AI Agent 연동 설정',click:()=>openPanel('connections')},
     {type:'separator'},{label:'v'+app.getVersion()+(update?' · '+update.label:''),enabled:false},
     {label:'자동 업데이트',type:'checkbox',checked:settings.autoUpdate!==false,enabled:!!updater,click:item=>{settings.autoUpdate=item.checked;save();updater.setEnabled(item.checked);}},

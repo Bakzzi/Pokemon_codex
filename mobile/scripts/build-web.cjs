@@ -35,7 +35,11 @@ for(const [source,target] of [['index.html','battle.html'],['panels.html','panel
   html=html.replaceAll('모험 걸음은 실제 에이전트 작업량에 따라 쌓여요.','모험을 이어가면 알을 돌볼 수 있어요.').replaceAll('네가 코딩하는 동안','함께한 모험').replaceAll('코딩하는 동안','모험하는 동안');
   html=html.replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/g,'');
   if(source==='panels.html')html=html.replace(/<button data-tab="connections">.*?<\/button>/s,'').replace(/<section id="connections"[\s\S]*?<\/section>/,'');
-  if(source==='index.html')html=html.replace('<body>','<body class="battle-frame">');
+  if(source==='index.html')html=html.replace('<body>','<body class="battle-frame">')
+    .replace('<section class="scene"', '<div class="field-stage"><canvas id="field" width="200" height="139" aria-hidden="true"></canvas><section class="scene"')
+    .replace('<span id="mode-tag">','<progress id="retry-progress" aria-label="재도전 준비" hidden></progress><span id="mode-tag">')
+    .replace('<section class="card">','</div><section class="card">')
+    .replace('</body>','<script src="scenery.js"></script></body>');
   else html=html.replace('<body>','<body class="panel-frame">');
   fs.writeFileSync(path.join(out,target),html);
 }

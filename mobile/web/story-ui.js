@@ -20,7 +20,7 @@ function installStoryUI(){
     fatal=false;notice='';
     if(!save()){publish();return;}
     $('reset-confirm').close();$('settings').close();
-    $('adventure').hidden=false;$('panel-wrap').hidden=true;panelDetail=false;panelTab='collection';
+    showAdventure();panelDetail=false;panelTab='collection';
     $('panel').src='panels.html';
     active=true;progression.resume(now);publish();
   };
