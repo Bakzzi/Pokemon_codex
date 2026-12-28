@@ -1,0 +1,49 @@
+{
+  "version": "0.1.122",
+  "versionCode": 124,
+  "platform": "android",
+  "channel": "android-preview",
+  "sourceCommit": "5e56054a583000031baabd16fc4ed961af770c6b",
+  "sourceTag": "android-v0.1.122",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/android-v0.1.122",
+  "package": "io.github.bakzzi.pokemonidle",
+  "minSdk": 31,
+  "targetSdk": 36,
+  "artifact": "Pokemon-Idle-0.1.122.apk",
+  "bytes": 11918567,
+  "sha256": "995359ef52fc12c3b855c14dabc8f3ba17c0af72072287685d0851d1332f7c9a",
+  "signingCertificateSha256": "5604ed4e294970f902dbb88ded471d487fd99cce1f907b9963c43a7f7b2a0a44",
+  "build": {
+    "commands": [
+      "npm.cmd run mobile:bundle",
+      "gradle --offline --no-daemon assembleRelease assembleReleaseAndroidTest lintRelease -x bundleGame"
+    ],
+    "buildTools": "36.1.0",
+    "node": "22.11.0",
+    "gradle": "8.13",
+    "agp": "8.13.0"
+  },
+  "validation": {
+    "embeddedFilesMatched": 481,
+    "bundleSha256": "e73a498628afedd04a2a160d4d26cc372fec4e4442000a8f0ff614759cafe4a8",
+    "lintRelease": "passed",
+    "lintWarnings": 264,
+    "nodeTestsPassed": 1245,
+    "dexTravelAndStatus": true,
+    "deviceAndParty": true,
+    "usageTab": true,
+    "leagueItemRecovery": true,
+    "storyPartyAndAssist": true,
+    "usageCalendarAndRecommendation": true,
+    "storyErrands": true,
+    "packagedRewardRecovery": true,
+    "foregroundAndBackgroundCases": 30,
+    "packagedChromiumSlotLocksAndMonthlyResetWithAndroidBridgeFixture": true,
+    "githubDownloadSha256Matched": true,
+    "apkSignatureVerified": true
+  },
+  "retention": {
+    "publicLatest": "0.1.122",
+    "previousPublic": "0.1.121"
+  }
+}
