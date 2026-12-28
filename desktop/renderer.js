@@ -227,8 +227,8 @@ window.buddy.onState(s=>{
   $('xp-bar').style.width=s.progress*100+'%';$('evolution').textContent=s.evolution.some(e=>e.automatic&&e.ready)?'자동진화 대기 · 배틀 종료 후':s.evolution.some(e=>e.ready)?'진화 가능 · 도감에서 확인':'';
   const boost=s.experienceBoost,pct=boost.percent.toLocaleString('ko-KR',{maximumFractionDigits:2});
   $('xp-boost').textContent='BOOST +'+pct+'%';$('xp-boost').title='누적 도감 '+boost.count+'종 · 1종당 경험치 +1% · 시즌이 바뀌어도 유지';
-  $('status').textContent=s.notice||(s.pendingActions.length?s.pendingActions[0].name+' 예약 · '+s.pendingActions[0].reason:s.pendingChallenge?s.pendingChallenge.name+' 도전 예약 · 진행 중인 동작 후 시작':s.battle?.kind==='trainer'?s.battle.boss+'에게 도전 중':s.phase==='working'?'에이전트 작업과 함께 모험 중':s.workTokens>=250?'작업의 여운으로 모험을 이어가는 중':s.phase==='unknown'?'에이전트 작업 상태를 확인하는 중':s.phase==='done'?'작업 끝! 모험 기록을 확인해 봐':'다음 코딩을 기다리는 중');
-  if(SafariPresentation.eligible(s)&&!s.notice)$('status').textContent='사파리 탐험 중';
+  $('status').textContent=s.notice||(SafariPresentation.eligible(s)?'사파리 탐험 중':
+    [s.location?.name,s.activity||'포켓몬 탐색 중'].filter(Boolean).join(' - '));
   $('mode-tag').textContent=s.demo?'DEMO':'LIVE';
   $('connection-label').textContent=s.demo?'미리보기':agent.connection;
   $('connection-label').parentElement.classList.toggle('live',agent.connected&&!s.demo);$('connection-label').title=s.demo?'미리보기 · 경험치 별도':agent.detail;
@@ -236,6 +236,5 @@ window.buddy.onState(s=>{
   renderPartyStatus(s);
   for(const b of document.querySelectorAll('[data-panel]'))b.disabled=!!s.kantoStory?.guided&&(b.dataset.panel==='challenge'||b.dataset.panel==='collection'&&!s.kantoStory.dexObtained);
   document.querySelector('[data-panel="challenge"]').title='획득한 뱃지 '+s.badges.length+' / 8';
-  if(s.location&&!s.safari?.active)$('status').textContent=s.location.name+' · '+$('status').textContent;
   eventFx(s.animation);refreshScene();safariPresentation.render(s);
 });

@@ -51,10 +51,9 @@ function storyArtwork(requirement){
 }
 function dexList(){selected=null;memberUid=null;detailSignature='';render();document.querySelector('.dex-layout').scrollTop=dexListScroll;}
 function switchTab(value){
-  if(value==='usage'){value='journal';journalTab='usage';journalSignature='';}
-  if(value!=='journal')globalThis.Insights?.stop();
+  if(value!=='usage')globalThis.Insights?.stop();
   if(value!=='challenge')globalThis.WorldMap?.close();
-  tab=['collection','challenge','journal','daycare','connections'].includes(value)?value:'collection';
+  tab=['collection','challenge','journal','usage','daycare','connections'].includes(value)?value:'collection';
   if(tab==='challenge')globalThis.WorldMap?.show();
   if(tab==='challenge')for(const card of document.querySelectorAll('.challenge-card'))card.open=false;
   if(tab==='collection'&&!mobilePanel){selected=null;memberUid=null;detailSignature='';}
@@ -76,14 +75,39 @@ $('device-learner').onchange=()=>renderDevice();
 if($('reset-game'))$('reset-game').onclick=()=>window.buddy.action('reset-game');
 $('story-open').onclick=()=>window.buddy.action('story-open');
 window.buddy.onTab(switchTab);
+function stopOuting(label){
+  const b=node('button','dex-destination',label+' 종료'+(state.outing.resume?' · 자동 이동 이어가기':''));
+  b.onclick=()=>window.buddy.action('dex-stop');return b;
+}
+function destinationButton(kind,id,site){
+  const habitat=kind==='habitat';
+  if(state.outing?.kind===kind&&state.outing.id===id)return stopOuting(habitat?'탐색':'훈련');
+  const label=habitat?'가까운 서식지로 이동 · '+site.name:'추천 사냥터로 이동';
+  const b=node('button','dex-destination',site.here?(habitat?'현재 서식지에 있어요':'현재 사냥터에 있어요'):label);
+  b.disabled=site.here;b.dataset.destination=kind;
+  b.onclick=()=>window.buddy.action('dex-travel',{kind,id,location:site.id});
+  return b;
+}
 function renderDex(){
   if(mobilePanel){$('collection').classList.toggle('detail-open',selected!==null);window.buddy.dexView(selected!==null);}
-  const signature=JSON.stringify([state.collection.map(p=>[p.id,p.seen,p.caught,p.owned,p.level,p.expPercent,p.count,p.captureReserved,p.acquisition.summary]),$('filter').value,$('search').value]);
+  const lineup=state.lineup||state.slots.map(s=>s.uid);
+  const numbers=new Map();
+  for(const member of state.roster){
+    const slot=lineup.indexOf(member.uid);if(slot<0)continue;
+    if(!numbers.has(member.id))numbers.set(member.id,[]);
+    numbers.get(member.id).push(slot+1);
+  }
+  const signature=JSON.stringify([lineup,[...numbers],state.collection.map(p=>[p.id,p.seen,p.caught,p.owned,p.level,p.expPercent,p.count,p.captureReserved,p.acquisition.summary]),$('filter').value,$('search').value]);
   if(signature!==dexSignature){
     dexSignature=signature;const filter=$('filter').value,query=$('search').value.trim().toLowerCase();
     const cards=state.collection.filter(p=>(filter==='all'||(filter==='uncaught'?!p.caught:p[filter]))&&(!query||String(p.id)===query||p.name.toLowerCase().includes(query))).map(p=>{
       const b=node('button','dex-card'+(p.seen?'':' unseen')+(p.caught?' caught':'')+(p.id===selected?' selected':''));b.dataset.id=p.id;
       b.setAttribute('aria-label','No.'+p.id+' '+p.name+(p.caught?' · 포획 완료':''));b.append(img(p.id));
+      const slots=numbers.get(p.id)?.sort((a,b)=>a-b);
+      if(slots){
+        const mark=node('span','dex-slots',slots.join('·'));mark.title='내 파티 '+slots.join(', ')+'번 칸';
+        b.setAttribute('aria-label',b.getAttribute('aria-label')+' · '+mark.title);b.append(mark);
+      }
       const label=node('span','label');if(p.caught){const ball=node('i','ball');ball.title='포획 완료';label.append(ball);}label.append(document.createTextNode('No.'+p.id+' '+p.name));b.append(label,node('small','',p.owned?levelText(p)+(p.count>1?' · '+p.count+'마리':''):p.caught?'도감 등록 완료':p.seen?'발견':'미발견'));
       if(p.owned)b.querySelector('small').title=levelText(p)+(p.count>1?' · 가장 높은 레벨·경험치의 개체':'');
       if(!p.owned&&!p.caught){const hint=b.querySelector('small');hint.textContent=p.acquisition.summary;hint.title=p.acquisition.summary;}
@@ -96,7 +120,7 @@ function renderDex(){
   const members=state.roster.filter(m=>m.id===p.id);
   if(!members.some(m=>m.uid===memberUid))memberUid=members[0]?.uid;
   const member=members.find(m=>m.uid===memberUid);
-  const detailKey=JSON.stringify([p,previousForms.map(p=>[p.id,p.seen,p.name]),members,memberUid,state.slots,state.battle?.kind,state.hero.uid,state.pendingActions,state.trainingDevice]);
+  const detailKey=JSON.stringify([p,previousForms.map(p=>[p.id,p.seen,p.name]),members,memberUid,lineup,state.location?.id,state.badges,state.outing,state.slots,state.battle?.kind,state.hero.uid,state.pendingActions,state.trainingDevice]);
   if(detailKey===detailSignature)return;detailSignature=detailKey;
   const root=$('detail');root.replaceChildren(img(p.id,'portrait'+(p.seen?'':' unseen')),node('div','number','No.'+p.id+' · '+(p.caught?'포획 완료':p.seen?'발견':'미발견')),node('h2','',p.name),node('div','types',p.types.join(' / ')),node('p','description',p.description));
   if(previousForms.length){
@@ -112,6 +136,8 @@ function renderDex(){
   const labels={wild:'야생',starter:'스타팅',event:'이벤트',evolution:'진화',hatch:'부화'};
   p.acquisition.routes.forEach((r,i)=>{const row=node('p','');row.append(node('b','',(i?'또는 ':'')+(r.kind==='evolution'&&r.special?'특수진화':labels[r.kind])),document.createTextNode(' · '+r.text));hints.append(row);if(r.note)hints.append(node(r.kind==='wild'?'p':'small','',r.note));});
   if(p.acquisition.note)hints.append(node('small','',p.acquisition.note));root.append(hints);
+  if(p.habitat)hints.append(destinationButton('habitat',p.id,p.habitat));
+  else if(state.outing?.kind==='habitat'&&state.outing.id===p.id)hints.append(stopOuting('탐색'));
   if(p.caught&&(p.canReserveCapture||p.captureReserved)){
     const box=node('section','capture-reservation'),reserve=node('button','',p.captureReserved?'포획 예약 취소':'만나면 포획하기');
     reserve.dataset.captureReserve=p.id;reserve.setAttribute('aria-pressed',String(!!p.captureReserved));reserve.onclick=()=>window.buddy.action(p.captureReserved?'capture-cancel':'capture-reserve',p.id);
@@ -126,15 +152,28 @@ function renderDex(){
     }
     return;
   }
+  const slotLabel=m=>{
+    const i=lineup.indexOf(m.uid),live=state.slots.findIndex(s=>s.uid===m.uid);
+    return (i>=0?' · 내 파티 '+(i+1)+'번 칸':'')+(live>=0&&live!==i?' · 임시 파티 '+(live+1)+'번 칸':'');
+  };
   if(members.length>1){
     const select=node('select','member-select');select.setAttribute('aria-label','보유 개체 선택');
-    for(const [i,m] of members.entries()){const o=node('option','',(i+1)+'번째 동료 · '+levelText(m)+gender(m.gender)+(m.origin==='hatch'?' · 부화':''));o.value=m.uid;select.append(o);}select.value=memberUid;
+    for(const [i,m] of members.entries()){const o=node('option','',(i+1)+'번째 동료 · '+levelText(m)+gender(m.gender)+slotLabel(m)+(m.origin==='hatch'?' · 부화':''));o.value=m.uid;select.append(o);}select.value=memberUid;
     select.onchange=()=>{memberUid=Number(select.value);detailSignature='';render();};root.append(select);
   }
   const portrait=root.querySelector('.portrait'),touch=node('button','friendship-portrait'),response=node('p','friendship-status');
   portrait.replaceWith(touch);touch.append(portrait);touch.after(response);response.setAttribute('role','status');
   const bond=FriendshipUI.create(touch,{status:response});bond.render(member);
-  root.append(node('p','muted',levelText(member)+gender(member.gender)));
+  root.append(node('p','muted',levelText(member)+gender(member.gender)+slotLabel(member)));
+  if(!member.boarded&&member.level<100){
+    const area=node('div','training-ground');root.append(area);
+    if(state.outing?.kind==='training'&&state.outing.id===member.uid)area.append(stopOuting('훈련'));
+    else window.buddy.insights?.('training',member.uid).then(site=>{
+      if(!area.isConnected||!site)return;
+      const levels='Lv.'+site.min+(site.max>site.min?'~'+site.max:'');
+      area.append(node('b','','추천 사냥터 · '+site.name),node('small','','야생 '+levels+(site.favorable?' · 상성 유리':'')),destinationButton('training',member.uid,site));
+    }).catch(()=>{if(area.isConnected)area.textContent='사냥터 정보를 불러오지 못했어요.';});
+  }
   const friendshipLabel=node('p','friendship-label');friendshipLabel.append(node('b','','친밀도'),document.createTextNode(member.friendship.label));friendshipLabel.title='친밀도 '+member.friendship.value+' / '+member.friendship.max;root.append(friendshipLabel);
   const queuedSelect=state.pendingActions.some(a=>a.kind==='select'&&a.uid===member.uid);
   const assigned=state.slots.findIndex(s=>s.uid===member.uid),assignedLocked=!!state.slots[assigned]?.locked;
@@ -177,7 +216,12 @@ function renderDex(){
     const queued=state.pendingActions.some(a=>a.kind==='evolve'&&a.uid===member.uid&&a.to===e.to);
     const box=node('div','evolution'),b=node('button','',(e.trigger===2?'학습장치 · ':'')+e.name+(queued?' 진화 예약됨':e.ready?'로 진화':' 진화 예약'));
     b.dataset.evolve=e.to;b.disabled=queued;b.onclick=()=>window.buddy.action('evolve',{id:member.uid,to:e.to});box.append(b,node('p','',e.conditions||'진화 조건 충족'),node('p','',queued?'예약 목록에서 취소할 수 있어요.':!e.ready?'조건을 충족하고 배틀이 끝나면 자동으로 진화해요.':state.battle?'현재 배틀이 끝나면 진화해요.':'진행 중인 연출이 있으면 끝난 뒤 진화해요.'));
-    if(e.trigger===2)box.append(node('p','','이 모습에서 학습장치 경험치로 한 레벨 오르면 배틀·결과 연출 종료 후 자동 진화해요. 최소 레벨 조건은 없고, 필요한 진화 도구는 별도로 준비해요.'));
+    if(e.trigger===2){
+      if(!state.trainingDevice.obtained){b.disabled=true;b.textContent='학습장치 획득 필요';}
+      box.lastChild.textContent=queued?'예약 목록에서 취소할 수 있어요.':e.ready?'진화 조건을 충족했어요.':
+        member.boarded?'키우미집에서 데려와 주세요.':e.learned?'필요한 진화 도구를 준비해 주세요.':
+        state.trainingDevice.learnerUid===member.uid?'학습장치로 1레벨 오르면 자동으로 진화해요.':'학습장치에 등록한 뒤 장치 경험치로 1레벨 올려 주세요.';
+    }
     root.append(box);
   }
 }
@@ -277,7 +321,8 @@ function renderStory(){
 }
 function renderDevice(){
   if(!state)return;const d=state.trainingDevice;
-  $('device-note').textContent=d.obtained?'동료 한 마리를 등록해 경험치 학습과 교환 진화를 이용할 수 있어요.':'학습장치를 얻으면 사용할 수 있어요.';
+  const learner=state.roster.find(p=>p.uid===d.learnerUid);
+  $('device-note').textContent=d.obtained?(learner?'보유 중 · '+learner.name+' 학습장치 등록 중':'보유 중 · 학습할 동료를 한 마리 선택하세요.'):'학습장치를 얻으면 사용할 수 있어요.';
   $('device-locked').hidden=d.obtained;
   $('device-controls').hidden=!d.obtained;if(!d.obtained)return;
   const select=$('device-learner'),current=Number(select.value),signature=JSON.stringify(state.roster.map(p=>[p.uid,p.id,p.level,p.expPercent,p.boarded]));
@@ -288,7 +333,7 @@ function renderDevice(){
   const chosen=Number(select.value),registration=state.pendingActions.some(a=>a.kind==='device-learner'&&a.uid===chosen),withdrawal=state.pendingActions.some(a=>a.kind==='device-learner'&&a.uid===null);
   $('device-register').disabled=!chosen||chosen===d.learnerUid||registration;$('device-register').textContent=registration?'등록 예약됨':'장치에 등록';
   $('device-withdraw').disabled=!d.learnerUid||withdrawal;$('device-withdraw').textContent=withdrawal?'데려오기 예약됨':'동료 데려오기';
-  const root=$('device-current'),learner=state.roster.find(p=>p.uid===d.learnerUid);root.replaceChildren();
+  const root=$('device-current');root.replaceChildren();
   if(!learner){root.append(node('span','','등록된 동료가 없어요. 한 마리를 골라 주세요.'));return;}
   const body=node('div');body.append(node('b','',learner.name+' · '+levelText(learner)),node('div','muted',experienceText(learner)),node('div','muted',learner.boarded?'키우미집에서 돌아오면 학습을 이어가요.':learner.uid===state.hero.uid?'출전 중 · 경험치를 중복 지급하지 않아요.':'대기 동료 · 출전 동료 경험치의 10%를 추가로 받아요.'));
   const evolutions=node('div','device-evolutions');for(const e of learner.evolutions.filter(e=>e.trigger===2)){
@@ -306,13 +351,9 @@ for(const b of document.querySelectorAll('[data-journal-tab]'))b.onclick=()=>{
 };
 function renderJournal(){
   if(!state)return;
-  if(journalTab==='usage')globalThis.Insights?.showCalendar();
-  else globalThis.Insights?.stop();
   const signature=JSON.stringify([state.journal,state.summary,state.adventureRecords,state.dialogueMemories,journalTab]);if(signature===journalSignature)return;journalSignature=signature;
   for(const b of document.querySelectorAll('[data-journal-tab]'))b.setAttribute('aria-selected',String(b.dataset.journalTab===journalTab));
   $('journal-summary').hidden=journalTab!=='summary';$('journal-detail').hidden=journalTab!=='detail';
-  if($('journal-usage'))$('journal-usage').hidden=journalTab!=='usage';
-  if(journalTab==='usage')return;
   const s=state.summary,c=s.counts;
   $('summary-since').textContent='이번 시즌 · '+new Date(s.since).toLocaleString('ko-KR');
   const stats=[['wins','배틀 승리'],['catch','새로운 포획'],['level','레벨 상승'],['evolution','진화'],['hatch','부화'],['xp','얻은 경험치']];
@@ -343,7 +384,7 @@ function render(){
       if(state.challengeReadOnly)for(const b of $('kanto-challenges').querySelectorAll('button:not(.badge-slot)'))b.disabled=true;
     }finally{state=current;}
   }else{
-    if(tab==='collection')renderDex();else if(tab==='daycare')renderNursery();else if(tab==='connections')renderConnections(state.remote);else renderJournal();
+    if(tab==='collection')renderDex();else if(tab==='daycare')renderNursery();else if(tab==='connections')renderConnections(state.remote);else if(tab==='usage')globalThis.Insights?.showCalendar();else renderJournal();
     document.dispatchEvent(new CustomEvent('panel-rendered',{detail:state}));
   }
   $('story-pending').hidden=mobilePanel||!state.scene;

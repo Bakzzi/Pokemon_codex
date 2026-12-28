@@ -16,7 +16,7 @@ function habitatHints(game,region,options){
   const place=region.init(game);
   // Live panels refresh during routine turns. Reuse the index until travel,
   // unlock conditions, or a player's encounter odds can actually change it.
-  const stamp=JSON.stringify([generation,level,place.location,place.position,place.leaguePass,
+  const stamp=JSON.stringify([generation,level,place.location,place.position,place.leaguePass,g.kantoStory?.mapAt,
     options.maximumLevel,options.minimumLevel,options.champion,options.additions,options.excluded,
     options.champion?Object.keys(options.caught||{}).filter(id=>options.caught[id]):null,
     g.badges,g.kantoStory,g.johto?.cleared,g.trainingDevice?.snorlaxWonAt,g.trainingDevice?.legacyRoadAccess,
@@ -25,11 +25,12 @@ function habitatHints(game,region,options){
   const cached=habitatCache.get(game);if(cached?.stamp===stamp)return cached.hints;
   const hints=new Map();
   for(const destination of region.places){
-    if(destination.id===options.location||!region.canReach(game,destination))continue;
+    if(destination.id===options.location)continue;
+    const distance=region.distance(game,destination);if(!Number.isFinite(distance))continue;
     for(const {id,chance} of wildDistribution(generation,level,game.wildOptions(destination)).pokemon){
       if(chance<=0)continue;
       if(!hints.has(id))hints.set(id,[]);
-      hints.get(id).push({name:destination.name,chance});
+      hints.get(id).push({id:destination.id,name:destination.name,chance,distance});
     }
   }
   for(const places of hints.values())places.sort((a,b)=>b.chance-a.chance);

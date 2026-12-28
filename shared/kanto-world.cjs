@@ -148,15 +148,16 @@ function travel(game,id,now,point,allowDetour=false){
  const state=init(game,now),to=point||map.points[id],{routeMap,open,cross}=routeOptions(game,state,id,to);
  return journey.move(game,state,routeMap,id,to,open,byId.get(id).name,now,cross,allowDetour);
 }
-function canReach(game,p,allowDetour=false){
+function distance(game,p,allowDetour=false){
  const state=init(game);
- if(state.location===p.id)return true;
- if(story.modern(game)&&!game.data.kantoStory.mapAt||!unlocked(game,p))return false;
+ if(state.location===p.id)return 0;
+ if(story.modern(game)&&!game.data.kantoStory.mapAt||!unlocked(game,p))return Infinity;
  const to=map.points[p.id],{routeMap,open,cross}=routeOptions(game,state,p.id,to);
- if(!open(p.id,to))return false;
+ if(!open(p.id,to))return Infinity;
  const result=journey.plan(routeMap,position(game),to,open,cross,allowDetour);
- return !!result&&!result.blocked;
+ return result&&!result.blocked?result.path.length-1:Infinity;
 }
+function canReach(game,p,allowDetour=false){return Number.isFinite(distance(game,p,allowDetour));}
 function advance(game,now){
  const s=init(game),old=s.journey,block=old?.blocked||s.blocked;
  const newlyOpen=old?.blocked&&unlocked(game,byId.get(block.checkpoint),block.gatePosition)&&!crossingGate(game,block.edgeFrom,block.gatePosition)&&(!['route-23','victory-road','indigo'].includes(block.checkpoint)||s.leaguePass);
@@ -193,4 +194,4 @@ function snapshot(game,now=Date.now()){
  return {active:active(game),location:here.id,name:here.name,levels,map,facilities:require('./known-facilities.cjs')(state),manualTravel:!story.modern(game)||!!game.data.kantoStory.mapAt,...journey.snapshot(state,game.random),...(game.platform==='mobile'&&(!story.modern(game)||game.data.kantoStory.mapAt)?require('./step-travel.cjs').snapshot(game,state):{}),position:position(game),checkpoint:checkpoint(game),facing:state.walk?walking.frame(state.walk,state.walk.at+state.walk.duration).direction:'down',walk:active(game)&&state.walk&&now<state.walk.at+state.walk.duration?state.walk:null,pending:selected?.location||null,places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,x:p.x,y:p.y,activity:p.activity,open:unlocked(game,p),visited:!!state.visited[p.id],current:p.id===here.id,levels:range(game,p),reason:reason(game,p)})),links};
 }
 function locationsFor(id){return places.filter(p=>[p,...(townRoads[p.id]||[]).map(id=>byId.get(id))].some(q=>(habitats[q.habitat]||[]).some(h=>h.id===id)));}
-module.exports={places,byId,maximumLocalLevel,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={places,byId,maximumLocalLevel,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,distance,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

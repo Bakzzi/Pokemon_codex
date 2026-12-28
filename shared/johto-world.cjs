@@ -48,14 +48,15 @@ function regionEntry(game,p){return p.id==='j-silver'?p.id:p.zone==='kanto'?(J.d
 // The mountain has no road cells connecting it to the rest of the map.
 // Use the same regional transfer rule on the way back as on the way in.
 function transfer(old,p){return old.zone!==p.zone||p.id==='j-silver'||old.id==='j-silver';}
-function canReach(game,p){
+function distance(game,p){
  const s=init(game),old=byId.get(s.location);
- if(s.location===p.id)return true;
- if(!unlocked(game,p))return false;
+ if(s.location===p.id)return 0;
+ if(!unlocked(game,p))return Infinity;
  const map=maps[p.zone],entry=transfer(old,p)?map.points[regionEntry(game,p)]:s.position||old.point;
  const result=journey.plan(map,entry,p.point,id=>unlocked(game,byId.get(id)));
- return !!result&&!result.blocked;
+ return result&&!result.blocked?result.path.length-1+Number(transfer(old,p)):Infinity;
 }
+function canReach(game,p){return Number.isFinite(distance(game,p));}
 function status(game,id,point){if(!J.active(game)||!byId.has(id))return {state:'invalid',reason:'지금 모험 중인 지방의 장소를 선택해 주세요.'};const p=byId.get(id),map=maps[p.zone];if(point&&!map.roads.some(c=>c.place===id&&journey.same(c,point))&&!journey.same(point,p.point))return {state:'invalid',reason:'지도에 표시된 길을 선택해 주세요.'};const s=init(game);if(s.journey?.destination===id&&journey.same(s.journey.position,point||p.point))return {state:'done',reason:'이곳으로 모험하고 있어요.'};if(s.location===id&&journey.same(s.position,point||p.point)&&!s.blocked&&!s.journey)return {state:'done',reason:'지금 탐험 중이에요.'};return null;}
 function travel(game,id,now,point){
  if(status(game,id,point)?.state==='invalid'||game.data.battle||game.data.suspendedWild)return false;
@@ -100,4 +101,4 @@ function snapshot(game,now=Date.now()){
  const s=init(game),current=byId.get(s.location),map=maps[current.zone],pending=game.data.pendingActions?.find(a=>['travel','world-pass'].includes(a.kind));
  return {active:true,location:s.location,name:current.name,zone:current.zone,map,maps,facilities:require('./known-facilities.cjs')(s,true),...journey.snapshot(s,game.random),...(game.platform==='mobile'?require('./step-travel.cjs').snapshot(game,s):{}),position:s.position,levels:{max:game.wildLevelCap()},walk:s.walk&&now<s.walk.at+s.walk.duration?s.walk:null,facing:s.walk?walking.frame(s.walk,s.walk.at+s.walk.duration).direction:'down',pending:pending?.location||null,checkpoint:checkpoint(game),locations:Object.fromEntries([...J.nodes.keys()].map(id=>[id,locationFor(id)])),places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,zone:p.zone,current:p.id===s.location,open:unlocked(game,p),visited:!!s.visited[p.id],levels:{max:game.wildLevelCap()},notice:[...J.nodes.values()].some(n=>locationFor(n.id)===p.id&&J.available(game,n))}))};
 }
-module.exports={init,travel,status,checkpoint,passageStatus,pass,locationFor,snapshot,maps,places,byId,townRoads,habitat,poolNames,locationsFor,canReach,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={init,travel,status,checkpoint,passageStatus,pass,locationFor,snapshot,maps,places,byId,townRoads,habitat,poolNames,locationsFor,distance,canReach,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

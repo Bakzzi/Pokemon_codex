@@ -4,7 +4,7 @@ let initialStateRequested=false,requestId=0;
 function requestInitialState(){if(initialStateRequested)return;initialStateRequested=true;parent.postMessage({type:'ready'},location.origin);}
 document.addEventListener('DOMContentLoaded',requestInitialState,{once:true});
 window.buddy={
-  insights(kind){
+  insights(kind,uid){
     const id=++requestId;
     return new Promise((resolve,reject)=>{
       const done=()=>{clearTimeout(timer);window.removeEventListener('message',reply);};
@@ -14,7 +14,7 @@ window.buddy={
       }
       const timer=setTimeout(()=>{done();reject(Error('No response'));},8000);
       window.addEventListener('message',reply);
-      parent.postMessage({type:'insights',id,kind},location.origin);
+      parent.postMessage({type:'insights',id,kind,uid},location.origin);
     });
   },
   partyView(open){parent.postMessage({type:'party-view',open},location.origin);},

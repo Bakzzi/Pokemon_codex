@@ -8,7 +8,7 @@
  const store=el('div','world-content-store');store.hidden=true;store.id='world-content-store';$('challenge').append(store);store.append($('kanto-challenges'),$('johto-challenges'));
  const movement=el('div','world-movement'),movementCount=el('p','muted'),movementUse=el('button','','이동 자원 사용');movement.id='world-movement';movementUse.id='world-movement-use';movementUse.onclick=()=>{const target=inspecting?destination():undefined;arrival=inspecting?choice:world.journey?.destination||world.pending;inspecting=false;movementUse.disabled=true;movementUse.textContent='이동 중';window.buddy.action('travel-bank',target);};movement.append(movementCount,movementUse);root.insertBefore(movement,layout);movement.hidden=true;
  const movementBonus=el('p','muted world-movement-note','도감을 채울수록 더 적은 터치로 이동해요.');movementBonus.id='world-movement-bonus';movement.append(movementBonus);
- const autoTravel=el('div','world-movement'),autoLabel=el('p','muted'),autoToggle=el('button');autoTravel.id='world-auto-travel';autoToggle.id='world-auto-travel-toggle';autoToggle.onclick=()=>window.buddy.action('story-travel',!world.storyTravel.enabled);autoTravel.append(autoLabel,autoToggle);root.insertBefore(autoTravel,movement);
+ const autoTravel=el('div','world-movement'),autoLabel=el('p','muted'),autoToggle=el('button');autoTravel.id='world-auto-travel';autoToggle.id='world-auto-travel-toggle';autoTravel.append(autoLabel,autoToggle);root.insertBefore(autoTravel,movement);
  const daycare=el('details','story-board challenge-card'),daycareHeading=el('summary');daycare.id='world-daycare';daycareHeading.append($('daycare-title'));daycare.append(daycareHeading,$('daycare-contact'));store.append(daycare);
  const badgeInfo=el('p','world-badge-detail');badgeInfo.id='world-badge-detail';badgeInfo.hidden=true;badgeInfo.setAttribute('role','status');badges.append(badgeInfo);
  let state=null,world=null,zone=null,pane='map',choice=null,choicePoint=null,inspecting=false,shapeKey='',placeKey='',adventureKey='',actor,sprite,raf=0,arrival=null,badgeSignature='';const markers=new Map(),facilityMarkers=new Map(),homes=new WeakMap(),folds=new Map();let inlineMounted=[];
@@ -73,7 +73,14 @@
   if(p.current&&!state.johto?.active&&!state.challengeReadOnly&&!world.pending&&!world.journey&&!world.walk&&state.kantoStory?.placeSummary)note.textContent=state.kantoStory.placeSummary;
   movement.hidden=!world.movement||!world.active;
   const automatic=world.storyTravel;autoTravel.hidden=!world.active||!automatic?.available;
-  if(automatic){autoLabel.textContent=automatic.enabled?(automatic.complete?'이야기를 마쳤어요. 자유롭게 둘러보세요.':'이야기를 따라 자동으로 모험해요.'):'자동 이동을 쉬고 있어요. 가고 싶은 곳을 골라 이동하세요.';autoToggle.textContent=automatic.enabled?'자동 이동 멈추기':'자동 이동 이어가기';autoToggle.setAttribute('aria-pressed',String(automatic.enabled));}
+  if(automatic){
+   const trip=automatic.outing;
+   autoLabel.textContent=trip?trip.name+' · '+(trip.kind==='habitat'?'서식지 탐색':'동료 훈련'):
+    automatic.enabled?(automatic.complete?'이야기를 마쳤어요. 자유롭게 둘러보세요.':'이야기를 따라 자동으로 모험해요.'):'자동 이동을 쉬고 있어요. 가고 싶은 곳을 골라 이동하세요.';
+   autoToggle.textContent=trip?(trip.resume?'종료하고 자동 이동 이어가기':'종료하기'):automatic.enabled?'자동 이동 멈추기':'자동 이동 이어가기';
+   autoToggle.setAttribute('aria-pressed',String(automatic.enabled));
+   autoToggle.onclick=()=>trip?window.buddy.action('dex-stop'):window.buddy.action('story-travel',!automatic.enabled);
+  }
   if(world.movement){const m=world.movement;movementCount.textContent='이동 '+m.count.toLocaleString('ko-KR')+'개 · '+m.remainder.toLocaleString('ko-KR')+' / '+m.required.toLocaleString('ko-KR')+'회';movementUse.disabled=m.count<1||((!inspecting||atChoice)&&!world.journey&&!world.pending)||m.usingBank;movementUse.textContent=m.phase==='queued'?'이동 준비 중':m.phase?.startsWith('trainer')?'트레이너와 승부 중':m.usingBank?'이동 중':'이동 자원 사용';if(m.usingBank)note.textContent=m.phase==='queued'?'진행 중인 동작을 마치고 이동해요.':m.phase?.startsWith('trainer')?'길에서 만난 트레이너와 승부하고 있어요.':'이동 자원으로 길을 지나가요.';}
   restoreInline();local.replaceChildren();const gym=localGym(p);note.hidden=!!gym&&!world.pending&&!world.journey;
   const entries=world.active&&p.current&&!world.walk?activities(p.id).filter(a=>a.gym===undefined&&!['johto-gym-details','johto-kanto-gyms'].includes(a.key)):[];

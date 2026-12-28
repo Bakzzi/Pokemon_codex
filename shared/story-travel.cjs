@@ -4,6 +4,53 @@
 const K=require('./kanto-journey.cjs'),J=require('./johto.cjs');
 const KW=require('./kanto-world.cjs'),JW=require('./johto-world.cjs');
 const actions=require('./story-actions.cjs');
+const dex=require('./dex-travel.cjs');
+const steps=require('./step-travel.cjs');
+function opponentLabel(id){
+ if(id===8||id==='j-league')return '리그';
+ if(Number.isInteger(id)||/gym/.test(id)||['gym','kanto-gym'].includes(J.nodes.get(id)?.type))return '체육관';
+ if(/rival|tutorial-green/.test(id))return '라이벌전';
+ if(/silph/.test(id)||K.nodes.get(id)?.originalLocation==='silph')return '실프주식회사';
+ if(id==='road-snorlax'||J.nodes.get(id)?.type==='wild')return '특별한 만남';
+ if(/rocket|hideout/.test(id))return '로켓단';
+ return '트레이너전';
+}
+function activity(g,now){
+ const d=g.data,w=state(g),b=d.battle;
+ if(!w)return '';
+ if(d.mobileStory?.safari?.trip)return '사파리 탐험 중';
+ if(b?.kind==='trainer'||b?.storyId||b?.johtoId){
+  const label=opponentLabel(g.challengeAssistId(b));
+  if(label==='실프주식회사')return label+' 공략 중';
+  if(label==='특별한 만남')return label+' 진행 중';
+  if(label==='트레이너전')return (g.battleBoss(b)?.name||'트레이너')+' 상대 중';
+  return label+' 도전 중';
+ }
+ if(g.presentation())return g.presentation().awaitChoice?'선택 대기 중':'대화 중';
+ if(d.pendingChallenge)return opponentLabel(d.pendingChallenge.index)+' 도전 대기 중';
+ if(d.storyRetries){
+  const ids=actions.localIds(g);
+  const id=actions.localRetry(g,ids)??ids.find(id=>Object.hasOwn(d.storyRetries,id));
+  if(id!==undefined){
+   const remaining=d.storyRetries[id],total=Math.max(1,remaining,d.challengeDefeats?.[id]||0);
+   return opponentLabel(id)+' 재도전 대기 ('+(total-remaining)+'/'+total+')';
+  }
+ }
+ if(w.blocked)return '통행 대기 중';
+ const path=w.journey,queued=d.pendingActions.find(a=>a.kind==='travel');
+ if(queued)return '이동 예약 중';
+ if(path){
+  const moving=w.walk&&now<w.walk.at+w.walk.duration;
+  if(!moving&&path.mode==='steps'&&path.segments[path.index]&&!path.segments[path.index].arrival&&
+     !steps.bankActive(g)&&(d.mapTravel?.credit||0)<steps.cost)return '이동 대기 중';
+  const name=path.name||g.travelName(path.destination);
+  if(name){
+   const end=(name.charCodeAt(name.length-1)-44032)%28;
+   return name+(end>0&&end!==8?'으로':'로')+' 이동 중';
+  }
+ }
+ return d.storyTravel?.outing?.kind==='training'?'동료 훈련 중':'포켓몬 탐색 중';
+}
 function kantoStages(g){
  const d=g.data,s=d.kantoStory,m=d.mobileStory,w=d.kantoWorld;
  if(!s?.mapAt||m.onboarding!=='done')return [];
@@ -111,6 +158,8 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  defeatOpponent(now,captured=false){
   const b=this.data.battle,result=super.defeatOpponent(now,captured);
   if(b?.kind==='wild'&&b.storyId)actions.clearRetry(this,b);
+  const outing=this.data.storyTravel?.outing;
+  if(captured&&outing?.kind==='habitat'&&this.isOrdinaryWild(b)&&b.foe.id===outing.id)dex.stop(this,now);
   return result;
  }
  onWildEnd(b,now){
@@ -145,6 +194,7 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   const s=super.snapshot(now),id=this.data.battle?.trainingArea;
   const place=id&&(this.data.johtoUnlocked?JW:KW).byId.get(id);
   if(place)s.location={id,name:place.name};
+  s.activity=activity(this,now);
   return s;
  }
  unlockJohto(now=Date.now(),ids){const ok=super.unlockJohto(now,ids);if(ok){this.data.storyTravel={enabled:true};this.autoTravelAttempt=null;}return ok;}
@@ -199,7 +249,10 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
  controlTick(now=Date.now()){return super.controlTick(now)||this.storyTravelTick(now);}
  tick(now=Date.now()){return this.storyTravelTick(now)||super.tick(now);}
  requestAction(kind,value,now=Date.now()){
+  if(kind==='dex-travel')return dex.start(this,value,now);
+  if(kind==='dex-stop')return dex.stop(this,now);
   if(kind==='story-travel'){
+   if(this.data.storyTravel?.outing)dex.stop(this,now,value===true);
    const on=value===true,w=state(this);this.data.storyTravel={enabled:on};this.autoTravelAttempt=null;
    if(!on)this.stopStoryJourney(w);
    return true;
@@ -208,9 +261,19 @@ function withStoryTravel(Base){return class StoryTravel extends Base{
   if(ok&&kind==='travel'){this.data.storyTravel={enabled:false};this.autoTravelAttempt=null;}
   return ok;
  }
+ trainingGround(uid){return dex.trainingGround(this,uid);}
+ cancelAction(id,now=Date.now(),reason){
+  const d=this.data,trip=d.storyTravel?.outing;
+  const travel=trip&&d.pendingActions.find(a=>a.id===Number(id)&&a.kind==='travel'&&a.location===trip.location);
+  const ok=super.cancelAction(id,now,reason);
+  if(ok&&travel&&reason!=='새 선택으로 변경')dex.stop(this,now);
+  return ok;
+ }
  panelState(now=Date.now()){
   const s=super.panelState(now),key=this.data.johtoUnlocked?'johtoWorld':'kantoWorld',w=s[key];
-  if(w)w.storyTravel={enabled:enabled(this),complete:!destination(this),available:!!this.data.johtoUnlocked||!!this.data.kantoStory?.mapAt};
+  dex.attach(this,s);
+  if(w)w.storyTravel={enabled:enabled(this),complete:!destination(this),available:!!this.data.johtoUnlocked||!!this.data.kantoStory?.mapAt,
+   ...(s.outing?{outing:{...s.outing,name:this.travelName(s.outing.location)}}:{})};
   return s;
  }
 };}

@@ -316,6 +316,24 @@ class Game {
     if(a.kind==='device-learner')return a.uid===null?'학습장치 동료 데려오기':name(a.uid)+' 학습장치 등록';
     return {'daycare-withdraw':'키우미집 동료 데려오기',abandon:'도전 그만두기','johto-stay':'관동에 머물기','johto-unlock':'2세대 해금하기'}[a.kind];
   }
+  deviceEvolutionWait(a){
+    if(a.kind!=='evolve')return '';
+    const d=this.data,p=d.owned[a.uid];
+    if(!p||p.id!==a.from)return '';
+    const rule=species.get(p.id).evolutions.find(e=>e.to===a.to&&e.trigger===2);
+    if(!rule)return '';
+    if(!training.has(this))return '학습장치를 얻은 뒤 동료를 등록해 주세요.';
+    if(!training.hasLearnedLevel(this,p)){
+      if(d.trainingDevice.learnerUid!==p.uid){
+        const queued=d.pendingActions.some(q=>q.kind==='device-learner'&&q.uid===p.uid);
+        return queued?'등록 후 학습장치로 1레벨 오르면 진화해요.':'학습장치에 등록하고 장치로 1레벨 올려 주세요.';
+      }
+      if(this.isBoarded(p.uid))return '키우미집에서 데려온 뒤 학습장치로 1레벨 올려 주세요.';
+      return rule.item?'학습장치로 1레벨 상승 후 진화 도구가 필요해요.':'학습장치로 1레벨 상승 시 진화해요.';
+    }
+    if(rule.item&&!(d.inventory[rule.item]>0))return (db.items.find(i=>i.id===rule.item)?.name||'진화 도구')+' 1개가 필요해요.';
+    return '';
+  }
   actionStatus(a,now=Date.now()){
     const p=this.data.owned[a.uid],b=this.data.battle;
     const invalid=reason=>({state:'invalid',reason}),wait=reason=>({state:'waiting',reason}),done={state:'done',reason:'이미 완료했어요.'};
@@ -337,6 +355,8 @@ class Game {
     if(a.kind==='evolve'){
       if(p.id===a.to)return done;
       if(p.id!==a.from||!this.evolutions(a.uid,now).some(e=>e.to===a.to))return invalid('동료의 진화 경로가 바뀌었어요.');
+      const reason=this.deviceEvolutionWait(a);
+      if(reason)return wait(reason);
     }
     if(a.kind==='daycare-start'){
       const access=nursery.access(this,now);if(!access.atLocation)return invalid(access.reason);
@@ -655,7 +675,7 @@ class Game {
       if(e.trigger===2)ready=ready&&training.hasLearnedLevel(this,p);
       const conditions=[e.level&&`Lv.${e.level}`,e.happiness&&`친밀도 ${p.happiness}/${e.happiness}`,e.time==='day'&&'낮',e.time==='night'&&'밤',item&&`${item.name} ${(this.data.inventory[e.item]||0)}개`,e.trigger===2&&(!training.has(this)?'학습장치 획득 필요':training.hasLearnedLevel(this,p)?'학습장치로 1레벨 상승 완료':'이 모습에서 학습장치로 1레벨 상승 필요')].filter(Boolean).join(' · ');
       const automatic=e.trigger===1,waitingForLevelUp=automatic&&(p.level<=p.formEntryLevel||e.happiness&&!p.friendshipEvolutionTargets?.includes(e.to));
-      return {...e,name:species.get(e.to).name,automatic,waitingForLevelUp,ready:ready&&!waitingForLevelUp&&!this.isBoarded(id),conditions};
+      return {...e,name:species.get(e.to).name,automatic,waitingForLevelUp,...(e.trigger===2?{learned:training.hasLearnedLevel(this,p)}:{}),ready:ready&&!waitingForLevelUp&&!this.isBoarded(id),conditions};
     });
   }
   evolve(uid,to,now=Date.now()){
@@ -892,7 +912,7 @@ class Game {
       }
       const evolutionItem=consumables.dropEvolutionItem(this,b,captured);if(evolutionItem)this.log(db.items.find(i=>i.id===evolutionItem).name+' 발견','item',null,now);
       const found=consumables.drop(this.random);if(found){this.data.inventory[found.id]=(this.data.inventory[found.id]||0)+1;this.log(found.name+' 발견','item',null,now);}
-      this.data.battle=null;if(b.storyId)this.restoreWild(now);if(roadCleared)this.animate('result',{text:'학습장치를 받았다! 독수에게 도전할 수 있어요.'},now);else if(!captured||b.storyId)this.animate('result',{text:'야생 '+species.get(foe.id).name+(captured?' 포획!':'에게 승리했다!')},now);return;
+      this.data.battle=null;if(b.storyId)this.restoreWild(now);if(roadCleared)this.animate('result',{text:training.has(this)?'학습장치를 받았다! 독수에게 도전할 수 있어요.':'잠만보가 비켜서 길이 열렸어요.'},now);else if(!captured||b.storyId)this.animate('result',{text:'야생 '+species.get(foe.id).name+(captured?' 포획!':'에게 승리했다!')},now);return;
     }
     b.foeIndex++;
     if(b.foeIndex<this.battleBoss(b).team.length){this.nextTrainer(now);return;}
@@ -1071,7 +1091,7 @@ class Game {
   panelState(now=Date.now()){
     const hints=collectionHints(this);
     const roster=Object.values(this.data.owned).map(p=>({...view(p.id),uid:p.uid,shiny:!!p.shiny,level:p.level,xp:p.xp,...experienceView(p),gender:p.gender,origin:p.origin,friendship:friendship.snapshot(p),boarded:this.isBoarded(p.uid),moves:moveAccess.catalog(p).map(entry=>moveDetails(p,entry)),ability:db.abilities.find(a=>a.id===p.ability)?.name,evolutions:this.evolutions(p.uid,now)}));
-    return {...this.snapshot(now),roster,daycare:nursery.snapshot(this,now),johtoUnlocked:this.maxGeneration()===2,johtoDeferred:this.data.johtoDeferred,johtoUnlockPreview:this.johtoUnlockPreview(),
+    return {...this.snapshot(now),lineup:[...(this.data.battle?.previousTrainingParty?.slots||this.data.slots)],roster,daycare:nursery.snapshot(this,now),johtoUnlocked:this.maxGeneration()===2,johtoDeferred:this.data.johtoDeferred,johtoUnlockPreview:this.johtoUnlockPreview(),
       kantoCaughtCount:this.kantoCaughtCount(),
       encounterBonus:this.encounterBonus(),
       specialEncounters:this.specialEncounters(),

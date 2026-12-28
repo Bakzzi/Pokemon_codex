@@ -87,9 +87,10 @@ async function start(){
   widgetPlacement.place({x,y,width,height});
   win.on('closed',()=>app.quit());
   ipcMain.on('ready',event=>{if(event.sender===win?.webContents||event.sender===panel?.webContents)publish(true);});
-  ipcMain.handle('insights',(event,kind)=>{
+  ipcMain.handle('insights',(event,kind,uid)=>{
     if(event.sender!==panel?.webContents||event.senderFrame!==panel.webContents.mainFrame)return null;
     if(kind==='usage')return game.usageSnapshot();
+    if(kind==='training')return game.trainingGround(uid);
     return kind==='party'?game.recommendedParty():null;
   });
   ipcMain.on('action',(event,{action,value}={})=>{
@@ -114,7 +115,7 @@ async function start(){
       if(action==='remote-key-file'&&panel){
         dialog.showOpenDialog(panel,{title:'SSH 개인키 선택',properties:['openFile']}).then(result=>{if(!result.canceled&&panel&&!panel.isDestroyed())panel.webContents.send('key-file',result.filePaths[0]);}).catch(()=>{});
       }
-      if(['select','slot','slot-lock','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','fossil-choice','npc-review','story-travel'].includes(action))result=game.requestAction(action,value);
+      if(['select','slot','slot-lock','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','fossil-choice','npc-review','story-travel','dex-travel','dex-stop'].includes(action))result=game.requestAction(action,value);
       if(action==='action-cancel')result=game.cancelAction(value);
       if(action==='capture-reserve')result=game.reserveCapture(value,1);
       if(action==='capture-cancel')result=game.reserveCapture(value,0);
@@ -195,7 +196,7 @@ async function worldSmokeTest(){
   game.data.workTokens=250;check(!game.tick(walk.at+walk.duration-1)&&game.data.workTokens===250&&!game.data.battle,'walking holds encounters and does not spend activity');game.data.workTokens=0;
   finish();publish(true);await wait(70);
   check(snapshot().location.id==='forest','the itinerary eventually reaches the selected destination');
-  check(await win.webContents.executeJavaScript("document.getElementById('status').textContent.startsWith('상록숲 · ')"),'the actual widget renders the reached location');
+  check(await win.webContents.executeJavaScript("document.getElementById('status').textContent.startsWith('상록숲 - ')"),'the actual widget renders the reached location');
   check(await read("document.querySelector('.world-marker.current').getAttribute('aria-label')==='상록숲'"),'the map current marker follows the journey');
   check(await read("!document.querySelector('.world-player').classList.contains('walking')&&Number(document.querySelector('.world-player').dataset.y)===68"),'Red rests at the exact selected position');
   await read("document.querySelector('.world-marker[aria-label=\"3번도로\"]').click()");await wait(90);finish();publish(true);await wait(70);

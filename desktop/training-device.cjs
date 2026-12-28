@@ -14,10 +14,16 @@ const rocketOrder=['rocket-grunt','rocket-duo','rocket-giovanni'];
 const progressKeys={'rocket-grunt':'gruntWonAt','rocket-duo':'duoWonAt','rocket-giovanni':'rocketWonAt','road-snorlax':'snorlaxWonAt'};
 function init(game,now=Date.now()){
   const saved=game.data.trainingDevice||{},stamp=n=>Number.isSafeInteger(n)&&n>0?n:null;
+  // A recorded award or registered learner is evidence of ownership this season.
+  // Neither a queued evolution nor a lifetime collection entry is proof.
+  const data=game.data,started=stamp(data.season?.startedAt);
+  const award=data.journal.find(e=>e.kind==='device'&&stamp(e.at)&&e.at>=started);
+  const recorded=award?.at||((data.adventure?.totals?.device>0||data.owned[saved.learnerUid])&&started);
   const rocket=stamp(saved.rocketWonAt),legacy=!(saved.storyRevision>=2);
   const activeLegacy=legacy&&game.data.battle?.storyId==='rocket-giovanni'?stamp(game.data.battle.startedAt):null;
   const legacyRoadAccess=saved.legacyRoadAccess===true||saved.routeRevision!==1&&(!!stamp(saved.obtainedAt)||['koga','sabrina','blaine','giovanni'].some(id=>game.data.badges.includes(id))||game.data.battle?.kind==='trainer'&&Number.isInteger(game.data.battle.bossIndex)&&game.data.battle.bossIndex>=4);
   game.data.trainingDevice={storyRevision:3,routeRevision:1,legacyRoadAccess,gruntWonAt:stamp(saved.gruntWonAt)||(legacy?rocket:null),duoWonAt:stamp(saved.duoWonAt)||(legacy?rocket:null),rocketWonAt:rocket,fluteObtainedAt:stamp(saved.fluteObtainedAt)||(legacy?rocket:null),snorlaxWonAt:stamp(saved.snorlaxWonAt),obtainedAt:stamp(saved.obtainedAt),learnerUid:game.data.owned[saved.learnerUid]?Number(saved.learnerUid):null};
+  if(!has(game)&&recorded)game.data.trainingDevice.obtainedAt=recorded;
   // A badge already earned under the old order keeps its new reward, once.
   if(saved.storyRevision!==3&&game.data.badges.includes('erika'))awardFlute(game,now);
   if(canClaim(game))claim(game,now,false);

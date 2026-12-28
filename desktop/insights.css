@@ -16,7 +16,7 @@ body .tabs button:focus-visible,button:focus-visible{outline:2px solid #f0da94;o
 #collection .dex-card[aria-selected=true],#collection .dex-card.selected{box-shadow:inset 0 0 0 1px var(--mint);background:#334531}
 #daycare .device-heading h2,#challenge .world-movement b{color:var(--mint)}
 #journal .journal-title{display:none}
-#journal .journal-tabs{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);background:var(--deep);border-radius:12px;padding:4px;gap:4px;margin-bottom:14px}
+#journal .journal-tabs{display:grid;grid-template-columns:repeat(2,1fr);border:1px solid var(--line);background:var(--deep);border-radius:12px;padding:4px;gap:4px;margin-bottom:14px}
 #journal .journal-tabs button{border:0;padding:10px 2px;border-radius:8px;font-weight:600}
 #journal .journal-tabs button[aria-selected=true]{color:#17251d;background:var(--accent)}
 #journal-usage{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(225px,1fr);align-items:start;gap:14px;font-variant-numeric:tabular-nums}
@@ -32,11 +32,11 @@ body .tabs button:focus-visible,button:focus-visible{outline:2px solid #f0da94;o
 .weekday{line-height:22px}
 .usage-grid button{border:1px solid #384c3e;border-radius:9px;padding:0;min-width:0;min-height:40px;font-size:14px;font-weight:600;position:relative;background:#1c2a22;color:var(--muted)}
 .usage-grid button:disabled{opacity:.38;cursor:default}
-#journal [data-heat="0"]{background:#334a39;color:var(--ink)}
-#journal [data-heat="1"]{background:#456447;color:#fff}
-#journal [data-heat="2"]{background:#789f65;color:#101c12}
-#journal [data-heat="3"]{background:#a5c778;color:#1b2d1e}
-#journal [data-heat="4"]{background:#deec9d;color:#162619}
+#usage [data-heat="0"]{background:#334a39;color:var(--ink)}
+#usage [data-heat="1"]{background:#456447;color:#fff}
+#usage [data-heat="2"]{background:#789f65;color:#101c12}
+#usage [data-heat="3"]{background:#a5c778;color:#1b2d1e}
+#usage [data-heat="4"]{background:#deec9d;color:#162619}
 .usage-grid button[aria-current]::after{content:'';position:absolute;bottom:3px;left:42%;width:16%;height:3px;border-radius:2px;background:currentColor}
 .usage-grid button[aria-pressed=true]{box-shadow:0 0 0 2px #ffda76,inset 0 0 0 1px #14211b}
 .usage-scale{justify-content:flex-start;gap:4px;font-size:11px}
@@ -98,10 +98,17 @@ body .tabs button:focus-visible,button:focus-visible{outline:2px solid #f0da94;o
   body.panel-frame .season-note{font-size:10px;padding:6px 12px}
 }
 @media(min-width:681px) and (max-height:800px){
-  #journal{padding-block:10px}
+  #journal,#usage{padding-block:10px}
   #journal .journal-tabs{margin-bottom:8px}
   .usage-calendar{padding:10px 13px}
   .usage-calendar .usage-stat{padding:8px;gap:2px}
   .usage-calendar .usage-stats,.usage-grid{margin-top:6px}
   .usage-grid button{min-height:32px}
 }
+
+.dex-card .dex-slots{position:absolute;top:4px;left:4px;max-width:calc(100% - 8px);border-radius:7px;padding:2px 5px;background:#cee18f;color:#18251c;font:bold 10px/1.2 sans-serif;box-shadow:0 1px 4px #1117}
+.panel-frame .tabs button{padding-inline:1px;white-space:nowrap;min-width:0}
+.training-ground:not(:empty){display:grid;gap:4px;padding:12px;margin:12px 0;background:#1b2b20;border:1px solid #445b42;border-radius:10px}
+.training-ground small{color:var(--muted)}
+.dex-destination{display:block;width:100%;min-height:40px;margin-top:10px;border:1px solid #74845e;color:var(--accent);background:#304433;font-weight:600}
+.dex-destination:disabled{opacity:.75}

@@ -378,7 +378,7 @@ class Adventure extends Engine{
   actionStatus(a,now=Date.now()){
     if(a.kind==='travel'){const status=this.travelStatus(a.location,a.position);if(status)return status;}
     if(a.kind==='select'&&a.uid===this.data.activeId)return super.actionStatus(a,now);
-    if(this.presentation())return {state:'waiting',reason:'대화가 끝나면 실행해요.'};
+    if(this.presentation())return {state:'waiting',reason:this.deviceEvolutionWait(a)||'대화가 끝나면 실행해요.'};
     return super.actionStatus(a,now);
   }
   canChallenge(index){

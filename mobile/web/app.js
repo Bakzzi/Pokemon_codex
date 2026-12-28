@@ -13,9 +13,9 @@ window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('panel').contentWindow)return;
   const {type,id,kind,open}=e.data||{};
   if(type==='party-view'){partyOpen=!!open;return;}
-  if(type!=='insights'||!['usage','party'].includes(kind))return;
+  if(type!=='insights'||!['usage','party','training'].includes(kind))return;
   const reply={type:'insights-result',id};
-  try{reply.value=kind==='usage'?usageSnapshot():game.recommendedParty();}
+  try{reply.value=kind==='usage'?usageSnapshot():kind==='training'?game.trainingGround(e.data.uid):game.recommendedParty();}
   catch(error){reply.error=true;native.reportError(String(error));}
   e.source.postMessage(reply,location.origin);
 });
@@ -64,6 +64,7 @@ function openPanel(tab){panelTab=tab;panelDetail=false;$('back').textContent='â€
 function showAdventure(){
   partyOpen=false;
   $('adventure').hidden=false;$('panel-wrap').hidden=true;
+  resize();
   $('panel').contentWindow.postMessage({type:'panel-hide'},location.origin);
 }
 $('usage-open').onclick=()=>openPanel('usage');
@@ -75,8 +76,8 @@ function action(action,value){
   if(action==='story-open'){showAdventure();return;}
   let ok=true;
   try{
-    if(['travel','world-pass','travel-bank','travel-actions','fossil-choice'].includes(action))refreshNative();
-    if(['select','slot','slot-lock','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','travel-bank','travel-actions','fossil-choice','npc-review','story-travel'].includes(action))ok=game.requestAction(action,value);
+    if(['dex-travel','dex-stop','travel','world-pass','travel-bank','travel-actions','fossil-choice'].includes(action))refreshNative();
+    if(['select','slot','slot-lock','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','travel-bank','travel-actions','fossil-choice','npc-review','story-travel','dex-travel','dex-stop'].includes(action))ok=game.requestAction(action,value);
     else if(action==='action-cancel')ok=game.cancelAction(value);
     else if(action==='capture-reserve')ok=game.reserveCapture(value,1);
     else if(action==='capture-cancel')ok=game.reserveCapture(value,0);
@@ -161,6 +162,15 @@ $('touch-guide-close').onclick=()=>$('touch-guide').close();
 $('accessibility-settings').onclick=()=>{touchSettingsPage='accessibility';native.openAccessibilitySettings();};
 $('touch-app-info').onclick=()=>{touchSettingsPage='app-info';native.openTouchAppInfo();};
 $('install-permission').onclick=()=>native.allowUpdates();$('update-check').onclick=()=>{native.checkUpdate();refreshNative();};$('update-confirm').onclick=()=>{if(save())native.confirmUpdate();};$('version').textContent='Android v'+MobileConfig.name;
-function resize(){const w=$('battle-wrap').clientWidth,scale=w/380;$('battle').style.transform='scale('+scale+')';$('battle-wrap').style.height=500*scale+'px';}window.addEventListener('resize',resize);resize();
+function resize(){
+  const wrap=$('battle-wrap'),width=wrap.clientWidth;
+  // A hidden adventure has no layout. Never persist a zero-sized battle frame.
+  if(!width)return;
+  const scale=width/380;
+  $('battle').style.transform='scale('+scale+')';wrap.style.height=500*scale+'px';
+}
+window.addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe($('battle-wrap'));
+resize();
 installStoryUI();
 if(!fatal){ready=true;native.ready();}
