@@ -122,6 +122,11 @@
 </main>
 <script src="npc-portraits.js"></script><script src="challenge-ui.js"></script><script src="johto-art.js"></script><script src="johto-panel.js"></script><script src="agent-status.js"></script><script src="connections.js"></script><script src="panel-layout.js"></script><script src="friendship-ui.js"></script><dialog id="party-view" aria-labelledby="party-title">
   <div class="party-head"><h2 id="party-title">추천 파티</h2><button type="button" id="party-close" autofocus>닫기</button></div>
+  <div class="party-modes" role="group" aria-label="파티 편성 기준">
+    <button type="button" data-party-mode="clear" aria-pressed="false">클리어 우선</button>
+    <button type="button" data-party-mode="dex" aria-pressed="false">도감 우선</button>
+    <p id="party-mode-note" role="status"></p>
+  </div>
   <div id="party-body" aria-live="polite"></div>
 </dialog>
 <script src="insights.js"></script><script src="panels.js"></script><script src="rescue-panel.js"></script><script src="rival-panel.js"></script><script src="exploration-panel.js"></script><script src="league-portraits.js"></script><script src="map-walk.js"></script><script src="kanto-journey-panel.js"></script><script src="world-map.js"></script></body></html>

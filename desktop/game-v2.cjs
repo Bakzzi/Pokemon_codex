@@ -75,6 +75,7 @@ class Game {
   constructor(saved={},now=Date.now(),{random=Math.random}={}){
     this.random=random;this.sessions=new Map();this.limits={};this.lastEvent=0;this.nextTick=now;this.seasonResetOnLoad=false;
     this.data=saved.version===2?JSON.parse(JSON.stringify(saved)):freshData(saved);
+    this.data.partyMode=this.data.partyMode==='clear'?'clear':'dex';
     discovery.init(this.data);
     const month=monthOf(now);
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(this.data.season?.key))this.data.season={key:month.key,startedAt:now};
@@ -219,6 +220,7 @@ class Game {
   resetSeason(now){
     const previous=this.data,month=monthOf(now);
     this.data=freshData(previous);
+    this.data.partyMode=previous.partyMode;
     delete this.challengeAssistCache;
     this.data.season={key:month.key,startedAt:now,resetAt:now};
     this.data.rulesRevision=3;this.data.nextUid=1000;this.data.pendingActions=[];this.data.actionSerial=0;this.data.pendingChallenge=null;this.data.pendingBattle=null;this.data.trainerSeen={};this.data.daycare=null;this.data.egg=null;
@@ -484,12 +486,12 @@ class Game {
     }
     d.collectionPartyPending=true;
   }
-  rotateCollectionParty(now){
+  rotateCollectionParty(now,explicit=false){
     const d=this.data;
-    if(!d.collectionPartyPending||d.battle||d.suspendedWild||d.pendingChallenge)return false;
+    if(!d.collectionPartyPending||d.battle||d.suspendedWild||(!explicit&&d.pendingChallenge))return false;
     d.collectionPartyPending=false;
     // A capture can fill a slot and queue collection rotation at the same time.
-    const joined=new Set(d.collectionPartyJoined);
+    const joined=new Set(explicit?[]:d.collectionPartyJoined);
     if(d.storyTravel?.outing?.kind==='training')joined.add(d.storyTravel.outing.id);
     if(d.manualSelection)joined.add(d.activeId);
     for(const a of d.pendingActions){
@@ -509,7 +511,8 @@ class Game {
     let changed=false;
     for(const [slot,uid] of d.slots.entries()){
       const old=d.owned[uid];
-      if(!old||d.slotLocks[slot]||joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||old.level<100&&hasMissing(old.id))continue;
+      if(d.slotLocks[slot]||(!old&&!explicit))continue;
+      if(old&&(joined.has(uid)||this.isBoarded(uid)||d.trainingDevice.learnerUid===uid||old.level<100&&hasMissing(old.id)))continue;
       const index=candidates.findIndex(p=>!activeSpecies.has(p.id));
       if(index<0)break;
       const [next]=candidates.splice(index,1);
@@ -810,7 +813,7 @@ class Game {
     return this.data.challengeDefeats?.[id]||0;
   }
   recommendedChallengeParty(id){
-    if(this.challengeLossCount(id)<10)return null;
+    if(this.data.partyMode!=='clear'&&this.challengeLossCount(id)<10)return null;
     const group=require('../shared/story-party.cjs').segment(this,id);
     return group?this.planStoryParty(group,false):null;
   }
@@ -842,11 +845,14 @@ class Game {
     if(this.challengeAssistCache?.practice)b.practice=this.challengeAssistCache.practice;
     const current=this.data.slots.filter(uid=>uid!==null&&!this.isBoarded(uid));
     if(current.length===team.length&&team.every(uid=>current.includes(uid)))return;
-    b.previousTrainingParty={slots:[...this.data.slots],activeId:this.data.activeId};
+    // A suspended wild battle owns its original combatants until it resumes.
+    const temporary=this.data.partyMode!=='clear'||!!this.data.suspendedWild;
+    if(temporary)b.previousTrainingParty={slots:[...this.data.slots],activeId:this.data.activeId};
+    else delete this.data.clearPartyTarget;
     this.data.slots=this.arrangeStoryParty(team);
     this.data.activeId=team[0];
     b.party=Object.fromEntries(team.map(uid=>[uid,this.memberCombatant(this.data.owned[uid])]));
-    this.log('추천 팀으로 도전했어요. 승부가 끝나면 기존 출전 팀으로 돌아와요.','challenge',null,now);
+    this.log(temporary?'추천 팀으로 도전했어요. 승부가 끝나면 기존 출전 팀으로 돌아와요.':'클리어 우선 · 이번 상대에 맞춰 파티를 편성했어요.','challenge',null,now);
   }
   nextTrainer(now){
     const b=this.data.battle,boss=this.battleBoss(b),enemy=boss.team[b.foeIndex];

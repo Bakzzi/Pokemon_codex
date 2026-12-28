@@ -57,6 +57,10 @@ body .tabs button:focus-visible,button:focus-visible{outline:2px solid #f0da94;o
 .party-head{padding:10px 16px;background:#24372b;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}
 .party-head h2{margin:0;font-size:18px}
 .party-head button{min-height:38px;padding:6px 14px}
+.party-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 14px 0}
+.party-modes button{background:#203329;border:1px solid #49634e;color:#d7e2d2;font-weight:650;min-height:44px;border-radius:11px;font-size:14px;padding:8px 4px}
+.party-modes button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#19271f}
+#party-mode-note{grid-column:1/-1;margin:1px 0 0;font-size:13px;line-height:1.5;color:#c8d6bf;word-break:keep-all}
 #party-body{padding:14px}
 .party-target{background:#2a402f;padding:12px 14px}
 .party-target small{color:var(--accent);margin-right:8px}

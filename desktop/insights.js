@@ -125,14 +125,32 @@ globalThis.Insights=(()=>{
     }
     c.append(icon,words);return c;
   }
-  async function open(){
-    const dialog=byId('party-view'),body=byId('party-body');
+  let partyKey,partyRequest=0;
+  function open(){
+    const dialog=byId('party-view');
     const state=readState();if(!state||dialog.open)return;
-    body.textContent='상대와 기술을 확인하는 중…';
+    byId('party-body').textContent='상대와 기술을 확인하는 중…';
     dialog.showModal();dialog.scrollTop=0;window.buddy.partyView?.(true);
+    partyKey=null;refreshParty();
+  }
+  async function refreshParty(){
+    const dialog=byId('party-view');
+    if(!dialog?.open)return;
+    const state=readState(),body=byId('party-body');
+    const mode=state.partyMode||'dex';
+    const key=JSON.stringify([mode,state.modeWait,state.lineup,state.slots.map(s=>[s.uid,s.locked,s.selected,s.level]),
+      state.location?.id,state.badges,state.battles,state.roster.length,state.generation]);
+    if(key===partyKey)return;
+    partyKey=key;
+    const request=++partyRequest;
+    for(const button of dialog.querySelectorAll('[data-party-mode]')){
+      button.setAttribute('aria-pressed',String(button.dataset.partyMode===mode));
+    }
+    byId('party-mode-note').textContent=state.modeWait||(mode==='clear'?
+      '다음 공략에 맞는 동료를 편성하고 키워요.':'아직 도감에 없는 모습으로 진화할 동료를 키워요.');
     try{
       const data=await window.buddy.insights('party');
-      if(!dialog.open)return;
+      if(!dialog.open||request!==partyRequest)return;
       const roster=new Map(state.roster.map(p=>[p.uid,p]));
       const current=data?.current||state.slots,team=el('div','party-current');
       for(const slot of current)team.append(memberCard(slot,roster.get(slot.uid),true));
@@ -146,12 +164,15 @@ globalThis.Insights=(()=>{
       const proposed=el('div','party-proposed');
       for(const slot of data.recommended)proposed.append(memberCard(slot,roster.get(slot.uid),false));
       body.append(el('h3','','추천 파티'),proposed);
-    }catch{body.textContent='파티를 확인하지 못했어요. 다시 열어 주세요.';}
+    }catch{if(request===partyRequest)body.textContent='파티를 확인하지 못했어요. 다시 열어 주세요.';}
   }
   function init(getState){
     readState=getState;
     const dialog=byId('party-view');
     byId('party-open').onclick=open;
+    for(const button of dialog.querySelectorAll('[data-party-mode]')){
+      button.onclick=()=>window.buddy.action('party-mode',button.dataset.partyMode);
+    }
     window.buddy.onPartyOpen?.(()=>{
       if(!readState()){window.buddy.partyView(false);return;}
       open();
@@ -167,5 +188,5 @@ globalThis.Insights=(()=>{
     window.buddy.onHide?.(()=>{hidden=true;stop();if(dialog.open)dialog.close();});
     window.buddy.onTab(()=>{hidden=false;});
   }
-  return {init,stop,showCalendar};
+  return {init,stop,showCalendar,refreshParty};
 })();

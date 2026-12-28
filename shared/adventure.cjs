@@ -100,6 +100,52 @@ class Adventure extends Engine{
   advanceTravel(now){return world.active(this)&&world.advance(this,now);}
   onWildEnd(b,now){if(world.active(this))world.encounterEnded(this,b);}
   recommendedParty(){return require('./recommended-party.cjs').snapshot(this);}
+  setPartyMode(mode,now){
+    if(!['clear','dex'].includes(mode)||this.seasonDue(now))return false;
+    const d=this.data;
+    d.partyMode=mode;
+    d.partyModePending=true;
+    delete d.clearPartyTarget;
+    this.rotateCollectionParty(now);
+    return true;
+  }
+  rotateCollectionParty(now){
+    const d=this.data;
+    if(d.partyMode==='dex'&&!d.partyModePending)return super.rotateCollectionParty(now);
+    // Never rewrite live combatants, including a paused wild encounter or the
+    // entire interval between League opponents. Only the last choice is saved.
+    if(d.battle||d.suspendedWild||d.pendingBattle||this.seasonDue(now))return false;
+    const explicit=d.partyModePending===true;
+    if(explicit){
+      delete d.partyModePending;
+      d.manualSelection=false;
+      d.collectionPartyPending=true;
+    }
+    if(d.partyMode==='dex'){
+      super.rotateCollectionParty(now,true);
+      return true;
+    }
+    const dirty=d.collectionPartyPending;
+    delete d.collectionPartyJoined;
+    d.collectionPartyPending=false;
+    const match=require('./story-party.cjs').upcoming(this);
+    if(!match){delete d.clearPartyTarget;return explicit;}
+    // Keep training the same six between events, even as their levels change.
+    const target=JSON.stringify([match.id,match.stages,d.slotLocks]);
+    if(!dirty&&target===d.clearPartyTarget)return false;
+    const team=this.planStoryParty(match,false);
+    if(!team.length)return explicit;
+    d.clearPartyTarget=target;
+    const next=this.arrangeStoryParty(team);
+    const changed=next.some((uid,i)=>uid!==d.slots[i]);
+    d.slots=next;
+    if(!team.includes(d.activeId)||explicit){
+      d.activeId=team[0];
+      d.manualSelection=false;
+    }
+    if(changed)this.log('클리어 우선 · '+match.target+' 공략 파티를 편성했어요.','switch',null,now);
+    return changed||explicit;
+  }
   recordTravelTouches(total,day){return steps.observe(this,total,day);}
   actionWallet(){return steps.actionWallet(this);}
   grantMovementResource(){
@@ -108,6 +154,7 @@ class Adventure extends Engine{
     steps.convertOverflow(this);
   }
   requestAction(kind,value,now=Date.now()){
+    if(kind==='party-mode')return this.setPartyMode(value,now);
     if(kind==='travel-actions')return require('./step-travel.cjs').exchangeForActions(this,now);
     if(kind==='travel-bank'){
       const steps=require('./step-travel.cjs');
@@ -415,6 +462,9 @@ class Adventure extends Engine{
     return super.canChallenge(index);
   }
   panelState(now=Date.now()){
+    const {partyMode,partyModePending,battle}=this.data;
+    const league=battle?.kind==='trainer'&&[8,'j-league'].includes(this.challengeAssistId(battle));
+    const modeWait=partyModePending?(league?'리그 도전 종료 후 적용':'현재 배틀 종료 후 적용'):'';
     const s=super.panelState(now),locks={};for(const e of encounters)if(e.target!==null&&this.rivalProgress(e.id)?.state==='retry')locks[e.target]='그린에게 승리해야 도전할 수 있어요.';
     const d=this.data.trainingDevice,story=this.data.mobileStory;
     const discovery={rocket:this.data.badges.includes('surge')||!!(d.gruntWonAt||d.duoWonAt||d.rocketWonAt),road:this.data.badges.includes('erika')||!!(d.fluteObtainedAt||d.snorlaxWonAt||d.legacyRoadAccess)||this.data.battle?.storyId==='road-snorlax'};
@@ -428,7 +478,7 @@ class Adventure extends Engine{
       routes.unshift({kind:'event',text:event?'모험 중 특별한 만남으로 동료가 될 수 있어요.':'사파리존에서 만날 수 있어요.'});
       p.acquisition={...p.acquisition,wildAllowed:false,routes,summary:[...new Set(summary)].join(' · '),note:'일반 야생에서는 출현하지 않아요.'};
     }
-    return {...s,kantoWorld:world.snapshot(this,now),adventureRecords:require('./adventure-records.cjs').list(this),dialogueMemories:this.data.dialogueMemories||[],inventory:[...s.inventory,...items],scene:this.presentation(),activityMode:this.platform==='desktop'?'tokens':'usage',onboarding:story?.onboarding!=='done',discovery,rivals:this.rivalState(),rivalLocks:locks,rescue:rescue.snapshot(this),silph:silph.snapshot(this),safari:{...safari.snapshot(this),canStart:this.canChallenge('safari-start')},mansion:{...mansion.snapshot(this),canStart:this.canChallenge('mansion-investigate')},mobileGymHints:hints};
+    return {...s,partyMode,modeWait,kantoWorld:world.snapshot(this,now),adventureRecords:require('./adventure-records.cjs').list(this),dialogueMemories:this.data.dialogueMemories||[],inventory:[...s.inventory,...items],scene:this.presentation(),activityMode:this.platform==='desktop'?'tokens':'usage',onboarding:story?.onboarding!=='done',discovery,rivals:this.rivalState(),rivalLocks:locks,rescue:rescue.snapshot(this),silph:silph.snapshot(this),safari:{...safari.snapshot(this),canStart:this.canChallenge('safari-start')},mansion:{...mansion.snapshot(this),canStart:this.canChallenge('mansion-investigate')},mobileGymHints:hints};
   }
 }
 module.exports={Adventure:require('./story-travel.cjs').withStoryTravel(require('./trainer-sequence.cjs').withTrainerSequence(require('./johto-adventure.cjs').withJohto(require('./kanto-adventure.cjs').withKanto(Adventure))))};

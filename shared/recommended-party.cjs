@@ -39,7 +39,7 @@ function snapshot(game){
   const owned=Object.values(d.owned).filter(p=>!game.isBoarded(p.uid)&&species.get(p.id).generation<=game.maxGeneration());
   const losses=game.challengeLossCount(id),study=losses>=30?d.challengeStudy?.[id]:null;
   const identity=p=>[p.uid,p.id,p.level,p.moves,p.ability,p.abilitySlot,p.gender,p.happiness];
-  const key=JSON.stringify([kind,target,scope,id,focus,visible,stages,team.map(identity),slots,slotLocks,d.activeId,owned.map(identity),losses,study]);
+  const key=JSON.stringify([kind,target,scope,id,focus,visible,stages,team.map(identity),slots,slotLocks,d.activeId,owned.map(identity),losses,study,d.partyMode,d.partyModePending]);
   const old=cache.get(game);
   if(old?.key===key)return old.value;
   const foes=team.map(p=>battle.combatant(p.id,p.level,p.moves,p));
@@ -74,7 +74,7 @@ function snapshot(game){
   const summary='HP·PP 회복 후 예상 우세 · 현재 '+favorable(slots)+'/'+foes.length+' · 추천 '+favorable(next)+'/'+foes.length;
   const assisted=losses>=10;
   const counter=id===8||id==='j-league'?'리그':'같은 상대에게';
-  const status=assisted?(b?'추천 파티로 도전 중':'다음 도전에 자동 편성'):
+  const status=d.partyModePending||d.partyMode==='clear'?'':assisted?(b?'추천 파티로 도전 중':'다음 도전에 자동 편성'):
     losses?losses+'패 · 10패 후 자동 편성':counter+' 10패 후 자동 편성';
   const value={kind,target,scope,status,summary,current:describe(slots,d.activeId),recommended:describe(next,lead)};
   cache.set(game,{key,value});

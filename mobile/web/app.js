@@ -130,7 +130,7 @@ function action(action,value){
   let ok=true;
   try{
     if(['dex-travel','dex-stop','travel','world-pass','travel-bank','travel-actions','fossil-choice'].includes(action))refreshNative();
-    if(['select','slot','slot-lock','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','travel-bank','travel-actions','fossil-choice','npc-review','story-travel','dex-travel','dex-stop'].includes(action))ok=game.requestAction(action,value);
+    if(['select','slot','slot-lock','party-mode','evolve','daycare-start','daycare-withdraw','abandon','johto-stay','johto-unlock','device-claim','device-learner','travel','world-pass','travel-bank','travel-actions','fossil-choice','npc-review','story-travel','dex-travel','dex-stop'].includes(action))ok=game.requestAction(action,value);
     else if(action==='action-cancel')ok=game.cancelAction(value);
     else if(action==='capture-reserve')ok=game.reserveCapture(value,1);
     else if(action==='capture-cancel')ok=game.reserveCapture(value,0);

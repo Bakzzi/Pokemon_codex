@@ -461,4 +461,4 @@ function renderNursery(){
 }
 
 globalThis.Insights?.init(()=>state);
-initConnections();switchTab(tab);window.buddy.onState(s=>{state=s;render();});
+initConnections();switchTab(tab);window.buddy.onState(s=>{state=s;render();globalThis.Insights?.refreshParty?.();});
