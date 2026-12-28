@@ -4,6 +4,7 @@ const habitats=require('./kanto-habitats.json');
 const map=require('./kanto-map.json');
 const walking=require('../desktop/map-walk.js');
 const journey=require('./world-travel.cjs');
+const steps=require('./step-travel.cjs');
 const {merge,accessible,waterAccess}=require('./local-habitats.cjs');
 const story=require('./kanto-journey.cjs');
 const badges=['brock','misty','surge','erika','koga','sabrina','blaine','giovanni'];
@@ -123,7 +124,7 @@ function status(game,id,point){
  const p=byId.get(id);if(!p)return {state:'invalid',reason:'갈 수 없는 장소예요.'};
  if(!validPosition(id,point))return {state:'invalid',reason:'지도에 표시된 길을 선택해 주세요.'};
  const target=point||map.points[id],here=position(game);
- if(init(game).journey?.destination===id&&journey.same(init(game).journey.position,target))return {state:'done',reason:'이곳으로 모험하고 있어요.'};
+ if(init(game).journey?.destination===id&&journey.same(init(game).journey.position,target)&&!flightPlan(game,id,target))return {state:'done',reason:'이곳으로 모험하고 있어요.'};
  if(current(game).id===id&&here.x===target.x&&here.y===target.y&&!init(game).blocked&&!init(game).journey)return {state:'done',reason:'지금 탐험 중이에요.'};
  if(game.data.mobileStory?.safari?.trip)return {state:'waiting',reason:'사파리 탐험을 마치면 이동해요.'};
  return null;
@@ -132,11 +133,12 @@ function routeOptions(game,state,id,to){
  // Imported players can already stand beyond a newly enforced story gate.
  // Let them return through the same blocked area to an open road, while a
  // destination behind that unfinished gate still remains inaccessible.
- const retreat=new Set(),owner=map.roads.find(c=>journey.same(c,position(game)))?.place;
+ const from=state.position||map.points[state.location];
+ const retreat=new Set(),owner=map.roads.find(c=>journey.same(c,from))?.place;
  const missing=new Set([story.gate(game,state.location),story.gate(game,owner)].filter(Boolean));
- if(missing.size&&unlocked(game,byId.get(id))){for(const p of (walking.route(map,position(game),to)||[]).slice(1)){const place=map.roads.find(c=>journey.same(c,p)).place;if(unlocked(game,byId.get(place)))break;if(!missing.has(story.gate(game,place)))break;retreat.add(place);}}
+ if(missing.size&&unlocked(game,byId.get(id))){for(const p of (walking.route(map,from,to)||[]).slice(1)){const place=map.roads.find(c=>journey.same(c,p)).place;if(unlocked(game,byId.get(place)))break;if(!missing.has(story.gate(game,place)))break;retreat.add(place);}}
  const forest=story.modern(game)&&!story.trainersDone(game,'forest-path');
- const passesForest=forest&&(walking.route(map,position(game),to)||[]).some(p=>journey.same(p,map.points.forest));
+ const passesForest=forest&&(walking.route(map,from,to)||[]).some(p=>journey.same(p,map.points.forest));
  // The forest shares a road cell on the town map, but its ordinary opponents
  // are part of passing through. Visiting it adds no distance or manual event.
  const routeMap=passesForest?{...map,transits:[{location:'forest',...map.points.forest}]}:map;
@@ -156,6 +158,59 @@ function distance(game,p,allowDetour=false){
  if(!open(p.id,to))return Infinity;
  const result=journey.plan(routeMap,position(game),to,open,cross,allowDetour);
  return result&&!result.blocked?result.path.length-1:Infinity;
+}
+// Only player-selected destinations can draw from the movement wallet. Keep
+// story planning, checkpoints and the recorded walk independent of flight.
+function flightAvailable(game){
+ return game.platform==='mobile'&&active(game)&&!!game.data.kantoStory?.mapAt&&
+  story.done(game,'k-flight')&&game.data.mapTravel?.bank>=steps.cost;
+}
+function flightPlan(game,id,point,walkingCost){
+ if(!flightAvailable(game)||!byId.has(id)||!validPosition(id,point))return null;
+ const state=init(game),to=point||map.points[id];
+ if(!unlocked(game,byId.get(id),to))return null;
+ if(walkingCost===undefined){
+  const opts=routeOptions(game,state,id,to);
+  const walk=journey.plan(opts.routeMap,position(game),to,opts.open,opts.cross);
+  // A checkpoint on a skipped road doesn't close an earned landing. The
+  // destination and every crossing after landing must still be open.
+  walkingCost=walk&&!walk.blocked&&opts.open(id,to)?walk.path.length-1:Infinity;
+ }
+ if(walkingCost<=1)return null;
+ let best=null;
+ for(const city of places){
+  if(!city.activity?.startsWith('gym:')||!game.data.badges.includes(badges[Number(city.activity.slice(4))])||!unlocked(game,city))continue;
+  const from=map.points[city.id],limit=best?.cost??walkingCost;
+  // Lower bound only. Compare actual traversable cells, including the landing.
+  if(1+(Math.abs(from.x-to.x)+Math.abs(from.y-to.y))/8>=limit)continue;
+  const landing={location:city.id,position:from,leaguePass:state.leaguePass};
+  const {routeMap,open,cross}=routeOptions(game,landing,id,to);
+  if(!open(id,to))continue;
+  const leg=journey.plan(routeMap,from,to,open,cross);
+  if(!leg||leg.blocked||leg.path.length>=limit)continue;
+  best={city:city.id,name:city.name,cost:leg.path.length,routeMap,leg,to};
+ }
+ return best;
+}
+function manualDistance(game,p){
+ const walk=distance(game,p);
+ return flightPlan(game,p.id,undefined,walk)?.cost??walk;
+}
+function fly(game,id,point,now){
+ if(game.data.battle||game.data.suspendedWild||game.data.mobileStory?.safari?.trip)return false;
+ const plan=flightPlan(game,id,point);
+ if(!plan)return false;
+ const state=init(game);
+ steps.land(game,state,plan.city,map.points[plan.city],now);
+ game.log('공중날기로 '+plan.name+'에 도착했다!','travel',null,now);
+ if(plan.leg.path.length===1){
+  state.location=id;state.visited[id] ||= now;
+  steps.bankRemainder(game);return true;
+ }
+ // Only the real ground leg goes through ordinary encounters and debits.
+ steps.start(game,state,plan.routeMap,plan.leg,id,plan.to,byId.get(id).name,now);
+ steps.useBank(game,true);
+ return true;
 }
 function canReach(game,p,allowDetour=false){return Number.isFinite(distance(game,p,allowDetour));}
 function advance(game,now){
@@ -191,7 +246,7 @@ function snapshot(game,now=Date.now()){
  const guidance=require('./story-notices.cjs').kanto(game);
  const state=init(game),here=current(game),levels=range(game);
  const selected=game.data.pendingActions?.find(a=>['travel','world-pass'].includes(a.kind));
- return {active:active(game),location:here.id,name:here.name,levels,map,facilities:require('./known-facilities.cjs')(state),manualTravel:!story.modern(game)||!!game.data.kantoStory.mapAt,...journey.snapshot(state,game.random),...(game.platform==='mobile'&&(!story.modern(game)||game.data.kantoStory.mapAt)?require('./step-travel.cjs').snapshot(game,state):{}),position:position(game),checkpoint:checkpoint(game),facing:state.walk?walking.frame(state.walk,state.walk.at+state.walk.duration).direction:'down',walk:active(game)&&state.walk&&now<state.walk.at+state.walk.duration?state.walk:null,pending:selected?.location||null,places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,x:p.x,y:p.y,activity:p.activity,open:unlocked(game,p),visited:!!state.visited[p.id],current:p.id===here.id,levels:range(game,p),reason:reason(game,p)})),links};
+ return {active:active(game),flightAvailable:flightAvailable(game),location:here.id,name:here.name,levels,map,facilities:require('./known-facilities.cjs')(state),manualTravel:!story.modern(game)||!!game.data.kantoStory.mapAt,...journey.snapshot(state,game.random),...(game.platform==='mobile'&&(!story.modern(game)||game.data.kantoStory.mapAt)?require('./step-travel.cjs').snapshot(game,state):{}),position:position(game),checkpoint:checkpoint(game),facing:state.walk?walking.frame(state.walk,state.walk.at+state.walk.duration).direction:'down',walk:active(game)&&state.walk&&now<state.walk.at+state.walk.duration?state.walk:null,pending:selected?.location||null,places:places.map(p=>({id:p.id,guidance:guidance.has(p.id),name:p.name,x:p.x,y:p.y,activity:p.activity,open:unlocked(game,p),visited:!!state.visited[p.id],current:p.id===here.id,levels:range(game,p),reason:reason(game,p)})),links};
 }
 function locationsFor(id){return places.filter(p=>[p,...(townRoads[p.id]||[]).map(id=>byId.get(id))].some(q=>(habitats[q.habitat]||[]).some(h=>h.id===id)));}
-module.exports={places,byId,maximumLocalLevel,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,distance,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};
+module.exports={places,byId,maximumLocalLevel,links,townRoads,habitat,active,init,current,range,options,status,travel,snapshot,unlocked,locationsFor,distance,manualDistance,flightAvailable,flightPlan,fly,canReach,position,checkpoint,passageStatus,pass,advance,encounterEnded:(game,b)=>journey.encounterEnded(init(game),b,game.random)};

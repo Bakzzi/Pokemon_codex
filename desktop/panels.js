@@ -89,6 +89,7 @@ function destinationButton(kind,id,site){
   const label=habitat?'가까운 서식지로 이동 · '+site.name:'추천 사냥터로 이동';
   const b=node('button','dex-destination',site.here?(habitat?'현재 서식지에 있어요':'현재 사냥터에 있어요'):label);
   b.disabled=site.here;b.dataset.destination=kind;
+  if(!site.here&&state.kantoWorld?.flightAvailable)window.buddy.previewFlight?.(b,site.id,label);
   b.onclick=()=>window.buddy.action('dex-travel',{kind,id,location:site.id});
   return b;
 }
@@ -135,7 +136,7 @@ function renderDex(){
   const members=state.roster.filter(m=>m.id===p.id);
   if(!members.some(m=>m.uid===memberUid))memberUid=members[0]?.uid;
   const member=members.find(m=>m.uid===memberUid);
-  const detailKey=JSON.stringify([p,previousForms.map(p=>[p.id,p.seen,p.name]),members,memberUid,lineup,state.location?.id,state.badges,state.outing,state.slots,state.battle?.kind,state.hero.uid,state.pendingActions,state.trainingDevice]);
+  const detailKey=JSON.stringify([p,previousForms.map(p=>[p.id,p.seen,p.name]),members,memberUid,lineup,state.kantoWorld?.flightAvailable&&[state.kantoWorld.movement.count,state.kantoWorld.position],state.location?.id,state.badges,state.outing,state.slots,state.battle?.kind,state.hero.uid,state.pendingActions,state.trainingDevice]);
   if(detailKey===detailSignature)return;detailSignature=detailKey;
   const root=$('detail');root.replaceChildren(img(p.id,'portrait'+(p.seen?'':' unseen')),node('div','number','No.'+p.id+' · '+(p.caught?'포획 완료':p.seen?'발견':'미발견')),node('h2','',p.name),node('div','types',p.types.join(' / ')),node('p','description',p.description));
   if(previousForms.length){

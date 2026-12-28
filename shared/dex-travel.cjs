@@ -48,7 +48,7 @@ function trainingGround(g,uid){
  const hero=profile(member.id,member.level,member.moves),matchups=new Map();
  let best=null,high=-1;
  for(const place of map.places){
-  const distance=map.distance(g,place);
+  const distance=(map.manualDistance||map.distance)(g,place);
   if(!Number.isFinite(distance))continue;
   const options=g.wildOptions(place);
   const pool=wildDistribution(g.maxGeneration(),hero.level,options).pokemon;

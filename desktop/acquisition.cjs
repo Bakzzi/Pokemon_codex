@@ -21,12 +21,12 @@ function habitatHints(game,region,options){
     options.champion?Object.keys(options.caught||{}).filter(id=>options.caught[id]):null,
     g.badges,g.kantoStory,g.johto?.cleared,g.trainingDevice?.snorlaxWonAt,g.trainingDevice?.legacyRoadAccess,
     g.mobileStory?.scopeObtainedAt,g.mobileStory?.safari?.completedAt,g.mobileStory?.rivals?.['rival-league']?.state,
-    aquatic.waterAccess(game)]);
+    aquatic.waterAccess(game),region.flightAvailable?.(game)]);
   const cached=habitatCache.get(game);if(cached?.stamp===stamp)return cached.hints;
   const hints=new Map();
   for(const destination of region.places){
     if(destination.id===options.location)continue;
-    const distance=region.distance(game,destination);if(!Number.isFinite(distance))continue;
+    const distance=(region.manualDistance||region.distance)(game,destination);if(!Number.isFinite(distance))continue;
     for(const {id,chance} of wildDistribution(generation,level,game.wildOptions(destination)).pokemon){
       if(chance<=0)continue;
       if(!hints.has(id))hints.set(id,[]);

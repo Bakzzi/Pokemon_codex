@@ -120,6 +120,12 @@ function segments(map,path,id,blocked,current){
  }
  if(result.length&&!blocked&&result.at(-1).location!==id)result.push({location:id,path:[{...path.at(-1)}],arrival:true});return result;
 }
+function land(game,state,city,point,now){
+ friendship.finishTravel(game,state,now);
+ game.data.mapTravel.bank-=cost;
+ state.journey=null;state.walk=null;state.blocked=null;
+ state.location=city;state.position={...point};state.visited[city] ||= now;
+}
 function start(game,state,map,result,id,to,name,now){
  state.journey={mode:'steps',destination:id,position:{...to},name,segments:segments(map,result.path,id,result.blocked,state.location),index:0,blocked:result.blocked?{location:id,checkpoint:result.blocked,position:{...to},gatePosition:result.gate,edgeFrom:result.edgeFrom,at:now}:null};
  state.walk=null;state.blocked=null;
@@ -161,4 +167,4 @@ function snapshot(game,state){
  const phase=queued?'queued':game.data.battle?.movementTrainer?'trainer':usingBank&&trainerPending(game)?'trainer-wait':usingBank?'moving':null;
  return {travelMode:'touches',roadProgress:null,movement:{count:Math.floor(bank/cost),remainder:Math.floor(bank%cost/unitsPerTouch),required:price,usingBank,phase},touchProgress:trip&&remaining!==0&&!usingBank?{completed:Math.floor(Math.min(cost,count(game.data.mapTravel?.credit))/unitsPerTouch),required:price,remainingCells:remaining}:null};
 }
-module.exports={cost,touchesPerCell,touchPrice,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,convertOverflow,exchangeForActions,departing,trainerPending,handoff,start,migrate,advance,snapshot};
+module.exports={cost,touchesPerCell,touchPrice,migrateAccount,observe,hasIntent,beginIntent,bankRemainder,useBank,requestBank,bankActive,bankRequest,actionWallet,convertOverflow,exchangeForActions,departing,trainerPending,handoff,land,start,migrate,advance,snapshot};

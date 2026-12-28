@@ -17,6 +17,16 @@ window.buddy={
       parent.postMessage({type:'insights',id,kind,uid},location.origin);
     });
   },
+  previewFlight(button,target,label){
+    const request=Symbol();
+    button.flightRequest=request;
+    this.insights('flight',target).then(plan=>{
+      if(!plan||button.flightRequest!==request||!button.isConnected)return;
+      const leg=plan.cost>1?' '+plan.name+' 경유':label.endsWith(' · '+plan.name)?'':' '+plan.name;
+      const remaining=plan.cost-plan.spend;
+      button.textContent=label+' · 공중날기'+leg+' · 자원 '+plan.spend+'개'+(remaining?' + 도보 '+remaining+'칸':'');
+    }).catch(()=>{ /* The route is rechecked at departure. */ });
+  },
   partyView(open){parent.postMessage({type:'party-view',open},location.origin);},
   onHide(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='panel-hide')fn();});},
   onPartyOpen(fn){window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='party-open')fn();});},

@@ -33,6 +33,8 @@ const johtoRewards=[...J.nodes.values()].filter(n=>!n.starter&&
 const johtoEncounters=[...J.nodes.values()].filter(n=>
  ['j-ruins','j-eusine','j-shrine'].includes(n.id)||n.group==='j-bell-tower');
 const transitRewards=new Set([...kantoRewards,...johtoRewards,...johtoEncounters].filter(n=>!n.team).map(n=>n.id));
+// An optional stop on the way, never a reason to redirect a trip.
+transitRewards.add('k-flight');
 function johtoDestination(game,stops){
  const w=game.data.johtoWorld;
  if(!w||!J.active(game))return null;

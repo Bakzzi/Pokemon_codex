@@ -13,6 +13,9 @@ function add(id,location,title,description,entries){
 add('fishing-guru','vermilion','갈색시티의 낚시꾼','물가에서 낚시꾼이 이야기를 나누고 있어요.',[
  {id:'k-fishing-rod',name:'낚시꾼과 이야기하기',sprite:'fishing-guru',item:'fishing-rod',confirm:'낚싯대 받기',pages:['너도 낚시에 관심이 있니? 이 낚싯대를 가져가렴.','이제 물가에서도 야생 포켓몬을 만날 수 있단다.'],result:'낚싯대를 받았어요. 물가에서 새로운 포켓몬을 만나 보세요.'}
 ]);
+add('route16-house','route-16','16번도로의 민가','길가의 작은 집에서 여행자를 만났어요.',[
+ {id:'k-flight',name:'여행자',sprite:'lass',confirm:'공중날기 배우기',pages:['멀리 돌아가는 길이라면 하늘을 날아가 보는 건 어때?','공중날기를 알려 줄게. 배지를 받은 마을까지 이동 자원 하나면 돼!'],result:'공중날기를 배웠어요. 이동할 때 더 저렴한 길을 골라요.'}
+]);
 add('forest-path','forest','상록숲을 지나서','숲길에서 만난 트레이너들이 승부를 걸어왔어요. 동료와 함께 회색시티로 향해요.',[
  {id:'k-forest-1',name:'곤충채집 소년',sprite:'bug-catcher',party:[[10,7],[10,7]],pages:['숲에서 찾은 포켓몬들이야! 네 동료도 보여 줘!'],result:'숲 안쪽에도 트레이너가 있어요. 길을 따라가 보세요.'},
  {id:'k-forest-2',name:'곤충채집 소년',sprite:'bug-catcher',party:[[11,6],[10,6],[11,6]],pages:['진화한 포켓몬의 힘을 보여 주겠어!'],result:'숲의 출구가 가까워졌어요.'},
@@ -178,6 +181,7 @@ function gymEntry(g,index){
 function prerequisite(g,n){
  const s=g.data.kantoStory,b=g.data.badges,has=id=>b.includes(id),win=id=>['won','completed'].includes(g.rivalProgress(id)?.state);
  const at=id=>!!g.data.kantoWorld?.visited[id];
+ if(n.id==='k-flight')return g.platform==='mobile'&&!!s.mapAt&&has('erika');
  if(n.offer==='Lapras')return !g.data.mobileStory.laprasResolved&&g.rivalProgress('rival-silph')?.state==='won'&&!!g.data.mobileStory.silph.wins[0];
  if(n.offer==='Device')return !g.data.trainingDevice.obtainedAt&&g.deviceReady();
  if(n.offer==='Mansion'){const m=g.data.mobileStory.mansion;return !!m.startedAt&&!m.completedAt&&m.read===n.page-1&&m.wins>=n.page*2;}
@@ -269,6 +273,7 @@ function snapshot(g){
  const s=g.data.kantoStory;if(!s)return null;
  const here=g.data.kantoWorld?.location,groups=[];
  for(const c of cases.filter(c=>c.location===here)){
+  if(c.id==='route16-house'&&g.platform!=='mobile')continue;
   // Ambient opponents still exist in the encounter ledger and travel gates,
   // but are not errands for the player to select, before or after a victory.
   const visible=c.entries.filter(id=>!nodes.get(id).automatic);if(!visible.length)continue;

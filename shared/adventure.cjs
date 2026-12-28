@@ -111,19 +111,40 @@ class Adventure extends Engine{
     if(kind==='travel-actions')return require('./step-travel.cjs').exchangeForActions(this,now);
     if(kind==='travel-bank'){
       const steps=require('./step-travel.cjs');
+      const trip=this.data.kantoWorld?.journey;
+      if(value==null&&trip&&!steps.bankActive(this)&&!this.data.pendingActions.some(a=>['travel','world-pass'].includes(a.kind))&&world.flightPlan(this,trip.destination,trip.position)){
+        value={location:trip.destination,position:trip.position};
+      }
       if(value!==undefined&&value!==null){
         const target=typeof value==='string'?{location:value}:value;
         if(this.platform!=='mobile'||steps.bankActive(this)||steps.bankRequest(this)||(this.data.mapTravel?.bank||0)<steps.cost||!target||typeof target.location!=='string')return false;
         const status=this.travelStatus(target.location,target.position);if(status&&['invalid','done'].includes(status.state))return false;
         if(!this.requestAction('travel',value,now))return false;
+        // The travel request may have landed already or reserved the ground leg.
+        if(!steps.hasIntent(this)||steps.bankRequest(this)||steps.bankActive(this))return true;
       }
       return steps.requestBank(this,now);
     }
     if(this.platform!=='mobile'||!['travel','world-pass'].includes(kind))return super.requestAction(kind,value,now);
     const steps=require('./step-travel.cjs'),before=steps.hasIntent(this),ok=super.requestAction(kind,value,now);
-    if(ok)steps.beginIntent(this,before);return ok;
+    if(!ok)return false;
+    steps.beginIntent(this,before);
+    const queued=kind==='travel'&&this.data.pendingActions.find(a=>a.kind==='travel');
+    if(queued&&!queued.useBank&&world.flightPlan(this,queued.location,queued.position))steps.requestBank(this,now);
+    return true;
   }
-  executeAction(a,now){const ok=super.executeAction(a,now);if(ok&&a.useBank&&this.platform==='mobile')require('./step-travel.cjs').useBank(this,true);return ok;}
+  executeAction(a,now){
+    // Recheck the route and balance after any battle, reload or cancellation.
+    // A queued walk without a reservation must never start spending later.
+    if(a.kind==='travel'&&(a.useBank||!this.data.pendingActions.includes(a))&&world.fly(this,a.location,a.position,now))return true;
+    const ok=super.executeAction(a,now);
+    if(ok&&a.useBank&&this.platform==='mobile')steps.useBank(this,true);
+    return ok;
+  }
+  flightPreview(target){
+    const plan=world.flightPlan(this,typeof target==='string'?target:target?.location,target?.position);
+    return plan?{name:plan.name,cost:plan.cost,spend:Math.min(plan.cost,steps.actionWallet(this).stock)}:null;
+  }
   processActions(now){
     const changed=super.processActions(now);
     // A queued request reserves the entire bank until the route is known.

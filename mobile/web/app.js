@@ -29,9 +29,9 @@ window.addEventListener('message',e=>{
     if(!open&&returnHome)showAdventure();
     return;
   }
-  if(type!=='insights'||!['usage','party','training'].includes(kind))return;
+  if(type!=='insights'||!['usage','party','training','flight'].includes(kind))return;
   const reply={type:'insights-result',id};
-  try{reply.value=kind==='usage'?usageSnapshot():kind==='training'?game.trainingGround(e.data.uid):game.recommendedParty();}
+  try{reply.value=kind==='usage'?usageSnapshot():kind==='training'?game.trainingGround(e.data.uid):kind==='flight'?game.flightPreview(e.data.uid):game.recommendedParty();}
   catch(error){reply.error=true;native.reportError(String(error));}
   e.source.postMessage(reply,location.origin);
 });
