@@ -1,0 +1,43 @@
+{
+  "version": "0.3.172",
+  "platform": "windows-x64-portable",
+  "sourceCommit": "ce0f9ce93c33ee93b224ba491a67a12b614f2828",
+  "sourceTag": "v0.3.172",
+  "release": "https://github.com/Bakzzi/Pokemon_codex/releases/tag/v0.3.172",
+  "build": {
+    "commands": [
+      "npm.cmd run package"
+    ],
+    "nodeUsed": "22.11.0",
+    "electron": "44.7.0"
+  },
+  "validation": {
+    "nodeTestsPassed": 1273,
+    "trainingAndHabitatNavigation": true,
+    "leagueItemRecovery": true,
+    "storyPartyAndAssist": true,
+    "packagedBattleScenarios": 7,
+    "packagedRewardRecovery": true,
+    "githubDownloadSha256Matched": true,
+    "githubAssetDigestMatched": true,
+    "packagedSafariAndSaveMigration": true,
+    "packagedMainIpcSlotLocksAndMonthlyReset": true,
+    "updateManifestFilesMatched": 1396,
+    "archiveFilesVerified": 1397,
+    "exactArchiveStagedByInstalledUpdater": "0.3.154"
+  },
+  "artifact": {
+    "name": "Pokemon-Codex-0.3.172-portable.zip",
+    "bytes": 164681504,
+    "sha256": "2da60c3ea23e0f35f62ae2d64abf27b004e667450b2b342a398a5c6709c63dd7"
+  },
+  "automaticUpdates": {
+    "supportedFrom": "0.3.65",
+    "channel": "stable/latest",
+    "updaterUnchanged": true
+  },
+  "retention": {
+    "latest": "0.3.172",
+    "previousKnownGood": "0.3.171"
+  }
+}
